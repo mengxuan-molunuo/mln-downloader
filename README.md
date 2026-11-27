@@ -47,7 +47,7 @@ npm start
 | 版本线 | 包含平台 | 配置方式 |
 |---|---|---|
 | 国内版 cn | bilibili、抖音、快手、小红书 | `backend/config.py` 中 `REGION = "cn"` |
-| 国外版 global | Twitch、Reel、TikTok | `REGION = "global"` |
+| 国外版 global | Twitch、Reddit、TikTok | `REGION = "global"` |
 | 通用版 universal | 全部平台 | `REGION = "universal"` |
 
 Electron Builder 按 Windows 7 / 10 / 11 分别产出 `.exe`；构建时按版本线裁剪平台清单与解析模块。

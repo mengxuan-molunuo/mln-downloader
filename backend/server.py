@@ -11,8 +11,6 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core.downloader import Downloader
-from parsers.registry import parse_page
-
 VERSION = "0.1.0"
 STATE = {"save_dir": None}
 
@@ -60,8 +58,11 @@ class MLNHandler(BaseHTTPRequestHandler):
         if parsed.path == "/parse":
             platform = body.get("platform", "")
             url = body.get("url", "")
-            result = parse_page(platform, url)
-            self._send_json(result)
+            # 前端已在 webview 内抓取好资源信息，后端直接采用并补齐字段
+            resources = body.get("resources") or {}
+            resources.setdefault("category", platform)
+            resources.setdefault("source_url", url)
+            self._send_json({"ok": True, "platform": platform, "resources": resources})
             return
 
         if parsed.path == "/download":

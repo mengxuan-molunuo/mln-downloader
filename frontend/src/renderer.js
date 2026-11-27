@@ -5,14 +5,26 @@ const PLATFORMS = [
   { id: 'kuaishou', name: '快手',     color: '#FF6600', url: 'https://www.kuaishou.com', region: 'cn' },
   { id: 'xiaohongshu', name: '小红书', color: '#FF2442', url: 'https://www.xiaohongshu.com', region: 'cn' },
   { id: 'twitch',   name: 'Twitch',   color: '#9146FF', url: 'https://www.twitch.tv', region: 'global' },
-  { id: 'reel',     name: 'Reel',     color: '#E1306C', url: 'https://www.instagram.com', region: 'global' },
-  { id: 'tiktok',   name: 'TikTok',    color: '#000000', url: 'https://www.tiktok.com', region: 'global' }
+  { id: 'reddit',   name: 'Reddit',   color: '#FF4500', url: 'https://www.reddit.com', region: 'global' },
+  { id: 'tiktok',   name: 'TikTok',    color: '#25F4EE', url: 'https://www.tiktok.com', region: 'global' }
 ];
+
+// 各平台登录后从页面读取昵称 / 头像的选择器（按平台适配，取不到则保持未登录态）
+const PROFILE_SELECTORS = {
+  bilibili:  { name: '.header-login-state, .user-name, [class*="username"]', avatar: '.h-avatar img, .bili-avatar img, img[class*="avatar"]' },
+  douyin:    { name: '[class*="username"], [data-e2e="username"]', avatar: '[class*="avatar"] img, img[class*="avatar"]' },
+  kuaishou:  { name: '.username, [class*="user-name"]', avatar: '[class*="avatar"] img' },
+  xiaohongshu: { name: '.username, [class*="nickname"]', avatar: '[class*="avatar"] img' },
+  twitch:    { name: '.channel-header__display-name, [data-a-target="username"]', avatar: '[class*="avatar"] img' },
+  reddit:    { name: '[aria-label="User menu"] h2, .username, [data-testid="username"]', avatar: '[class*="avatar"] img, img[alt*="avatar"]' },
+  tiktok:    { name: '[class*="username"], [data-e2e="user-name"]', avatar: '[class*="avatar"] img' }
+};
 
 const state = {
   activePlatform: null,
   saveDir: null,
-  parsed: null
+  parsed: null,
+  profile: { name: '', avatar: '' }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -32,13 +44,68 @@ function renderPlatforms() {
   });
 }
 
+// ---------- 账号区：读取登录态头像与昵称 ----------
+function refreshAccountProfile() {
+  if (!state.activePlatform) return;
+  const sel = PROFILE_SELECTORS[state.activePlatform.id];
+  if (!sel) return;
+
+  webview.executeJavaScript(`(() => {
+    const pick = (sels) => {
+      for (const s of sels.split(',')) {
+        const el = document.querySelector(s.trim());
+        if (el) {
+          const t = (el.innerText || el.textContent || el.getAttribute('alt') || '').trim();
+          if (t) return t;
+        }
+      }
+      return '';
+    };
+    const avatar = (() => {
+      for (const s of '${sel.avatar}'.split(',')) {
+        const el = document.querySelector(s.trim());
+        if (el) return el.src || el.getAttribute('src') || '';
+      }
+      return '';
+    })();
+    return JSON.stringify({ name: pick('${sel.name}'), avatar });
+  })();`).then((raw) => {
+    let profile = { name: '', avatar: '' };
+    try { profile = JSON.parse(raw); } catch (_) {}
+    state.profile = profile;
+    renderAccount();
+  }).catch(() => renderAccount());
+}
+
+function renderAccount() {
+  const avatarBox = $('accountAvatar');
+  const nameEl = $('accountName');
+  const subEl = $('accountSub');
+  const p = state.activePlatform;
+
+  if (state.profile.name) {
+    nameEl.textContent = state.profile.name;
+    subEl.textContent = p ? `${p.name} · 已登录` : '已登录';
+    if (state.profile.avatar) {
+      avatarBox.innerHTML = `<img src="${state.profile.avatar}" alt="" />`;
+    } else {
+      avatarBox.textContent = state.profile.name.slice(0, 1).toUpperCase();
+    }
+  } else {
+    nameEl.textContent = '未登录';
+    subEl.textContent = p ? `点击进入 ${p.name} 登录` : '选择平台查看状态';
+    avatarBox.innerHTML = '';
+    avatarBox.textContent = '?';
+  }
+}
+
 function selectPlatform(p) {
   state.activePlatform = p;
+  state.profile = { name: '', avatar: '' };
   document.querySelectorAll('.platform-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.id === p.id);
   });
-  $('accountName').textContent = p.name;
-  $('accountSub').textContent = p.region === 'cn' ? '国内平台' : '国外平台';
+  renderAccount();
   $('browserEmpty').style.display = 'none';
   webview.src = p.url;
   setStatus(`已打开 ${p.name}`);
@@ -56,6 +123,69 @@ async function checkBackend() {
   }
 }
 
+// ---------- 在 webview 页面内抓取真实资源信息 ----------
+function scrapePage() {
+  const script = `(() => {
+    const meta = (name) => {
+      const el = document.querySelector(\`meta[property="\${name}"], meta[name="\${name}"]\`);
+      return el ? (el.content || '').trim() : '';
+    };
+    const text = (sels) => {
+      for (const s of sels) {
+        const el = document.querySelector(s);
+        if (el && (el.innerText || el.textContent || '').trim()) return el.innerText.trim();
+      }
+      return '';
+    };
+
+    // JSON-LD 结构化数据（部分平台内嵌作者/标题/封面）
+    let ld = {};
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((t) => {
+      try { const j = JSON.parse(t.textContent); if (j && typeof j === 'object') ld = j; } catch (_) {}
+    });
+
+    const ogTitle = meta('og:title') || document.title || '';
+    const ogDesc = meta('og:description') || meta('description') || '';
+    const ogImage = meta('og:image') || meta('twitter:image') || '';
+
+    // 作者：结构化数据 > 常见昵称节点
+    let author = ld.author && (ld.author.name || ld.author) || '';
+    if (!author) {
+      author = text(['.up-name', '.username', '[class*="author-name"]', '[class*="up-name"]',
+        'a[href*="space.bilibili.com"]', '[data-e2e="username"]', '.nickname',
+        '.name-con', '#username']);
+    }
+
+    // 视频地址：当前播放 <video> 的 src 或内部 <source>
+    let video = '';
+    const v = document.querySelector('video');
+    if (v) {
+      video = v.src || (v.querySelector('source') && v.querySelector('source').src) || '';
+    }
+
+    // 封面：og:image > twitter:image > video poster > 页面缩略图
+    let cover = ogImage || (v && v.poster) || '';
+    if (!cover) {
+      const img = document.querySelector('meta[itemprop="image"], .cover-img, img[class*="cover"]');
+      if (img) cover = img.src || img.content || '';
+    }
+
+    return JSON.stringify({
+      title: ogTitle,
+      author,
+      description: ogDesc,
+      cover,
+      video,
+      category: document.title || '',
+      source_url: location.href
+    });
+  })();`;
+
+  return webview.executeJavaScript(script).then((raw) => {
+    try { return JSON.parse(raw); } catch (_) { return {}; }
+  });
+}
+
 // ---------- 解析当前页面 ----------
 async function parseCurrentPage() {
   if (!state.activePlatform) { setStatus('请先选择平台'); return; }
@@ -64,15 +194,17 @@ async function parseCurrentPage() {
   const url = webview.getURL ? webview.getURL() : webview.src;
 
   try {
+    const resources = await scrapePage();
     const res = await fetch(`http://127.0.0.1:${port}/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platform: state.activePlatform.id, url })
+      body: JSON.stringify({ platform: state.activePlatform.id, url, resources })
     });
     const data = await res.json();
     state.parsed = data;
     renderPreview(data);
-    setStatus(data.ok ? '解析完成' : '未识别到可下载资源');
+    const has = resources.title || resources.video || resources.cover;
+    setStatus(data.ok ? (has ? '解析完成' : '未识别到可下载资源') : '解析失败');
   } catch (err) {
     setStatus(`解析失败：${err.message}`);
   }
@@ -140,11 +272,30 @@ $('btnSettings').addEventListener('click', () => setStatus('设置：语言、�
 $('btnAbout').addEventListener('click', () => setStatus('MLN Downloader · 开源工具，仅下载有权保存的公开内容'));
 
 webview.addEventListener('did-navigate', () => {
-  // 页面跳转后自动尝试解析
-  setTimeout(parseCurrentPage, 800);
+  // 页面跳转后延迟解析（等动态节点渲染），并在 2.5s 后重试一次补全
+  setTimeout(() => { refreshAccountProfile(); parseCurrentPage(); }, 1000);
+  setTimeout(() => { refreshAccountProfile(); parseCurrentPage(); }, 3000);
+});
+
+webview.addEventListener('dom-ready', () => {
+  // 解锁自动播放：尝试播放页面内所有音视频，并放行媒体权限
+  webview.executeJavaScript(`
+    document.querySelectorAll('video, audio').forEach((m) => {
+      m.autoplay = true;
+      m.muted = false;
+      const p = m.play && m.play();
+      if (p && p.catch) p.catch(() => {});
+    });
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ audio: true, video: true }).catch(() => {});
+    }
+  `).catch(() => {});
+  setTimeout(refreshAccountProfile, 600);
 });
 
 // ---------- 初始化 ----------
 renderPlatforms();
+renderAccount();
 checkBackend();
 setInterval(checkBackend, 5000);
+setInterval(refreshAccountProfile, 10000);

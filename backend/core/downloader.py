@@ -1,10 +1,11 @@
 """资源下载器。
 
-MVP 阶段支持文本类信息（简介）落盘；视频/图片在解析器补齐真实
-地址后，通过 urllib 下载到保存目录。文件名按作者+标题整理，避免重名覆盖。
+支持文本类信息（简介）落盘；视频/图片在解析拿到真实地址后，
+通过 urllib 下载到保存目录。文件名按作者+标题整理，避免重名覆盖。
 """
 import os
 import re
+import urllib.parse
 import urllib.request
 
 
@@ -17,6 +18,16 @@ class Downloader:
     def _safe_name(name: str) -> str:
         name = re.sub(r'[\\/:*?"<>|]', "_", name or "mln")
         return name.strip() or "mln"
+
+    @staticmethod
+    def _abs_url(url: str, base: str = "") -> str:
+        if not url:
+            return ""
+        if url.startswith("http"):
+            return url
+        if base:
+            return urllib.parse.urljoin(base, url)
+        return url
 
     def _download_url(self, url: str, filename: str) -> str:
         dest = os.path.join(self.save_dir, filename)
@@ -45,17 +56,24 @@ class Downloader:
         if not resources:
             return saved
 
-        # 简介/元信息始终落盘为文本
+        base_url = resources.get("source_url", "")
+        title = self._safe_name(resources.get("title") or resources.get("author") or "mln")
+
+        # 简介/元信息落盘为文本
         if resources.get("description") or resources.get("title"):
             saved.append(self._save_description(resources))
 
-        video = resources.get("video")
-        if video and video.startswith("http"):
-            ext = ".mp4"
-            saved.append(self._download_url(video, f"{self._safe_name(resources.get('title'))}{ext}"))
+        video = self._abs_url(resources.get("video"), base_url)
+        if video.startswith("http"):
+            saved.append(self._download_url(video, f"{title}.mp4"))
 
-        cover = resources.get("cover")
-        if cover and cover.startswith("http"):
-            saved.append(self._download_url(cover, f"{self._safe_name(resources.get('title'))}_cover.jpg"))
+        cover = self._abs_url(resources.get("cover"), base_url)
+        if cover.startswith("http"):
+            ext = ".jpg"
+            if ".png" in cover:
+                ext = ".png"
+            elif ".webp" in cover:
+                ext = ".webp"
+            saved.append(self._download_url(cover, f"{title}_cover{ext}"))
 
         return saved

@@ -8,7 +8,7 @@ REGION = "universal"  # cn | global | universal
 
 PLATFORMS = {
     "cn": ["bilibili", "douyin", "kuaishou", "xiaohongshu"],
-    "global": ["twitch", "reel", "tiktok"],
+    "global": ["twitch", "reddit", "tiktok"],
 }
 
 
