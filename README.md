@@ -6,7 +6,7 @@
 
 - [Windows 10 / 11 安装包（约 104 MB）](https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-x64-setup.exe)
 - [Windows 7 兼容版（约 60 MB，单文件绿色版）](https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-win7-x64.exe)
-- 可视化下载页：[docs/index.html](docs/index.html) · [Release 页面](https://github.com/mengxuan-molunuo/mln-downloader/releases/tag/v0.1.0)
+- 可视化下载页：<https://mengxuan-molunuo.github.io/mln-downloader/> · [源文件](docs/index.html) · [Release 页面](https://github.com/mengxuan-molunuo/mln-downloader/releases/tag/v0.1.0)
 
 ## 目录结构
 
