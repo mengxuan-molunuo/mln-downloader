@@ -1,12 +1,16 @@
 """资源下载器。
 
-支持文本类信息（简介）落盘；视频/图片在解析拿到真实地址后，
-通过 urllib 下载到保存目录。文件名按作者+标题整理，避免重名覆盖。
+分两类处理：
+- 视频：按“视频页面链接”交给 yt-dlp 提取真实分片并合流成 MP4；
+  浏览器抓到的 ``blob:`` 分片流地址不可直链下载，一律跳过。
+- 静态资源（封面、头像、简介文本）：地址可直链时直接落盘。
 """
 import os
 import re
 import urllib.parse
 import urllib.request
+
+from core import video_extractor
 
 
 class Downloader:
@@ -51,22 +55,37 @@ class Downloader:
             f.write("\n".join(lines))
         return note_path
 
+    def _download_video(self, resources: dict, title: str) -> str:
+        """优先按页面链接用 yt-dlp 下载 MP4；返回落盘路径，失败返回空串。"""
+        page_url = resources.get("source_url") or ""
+        if not page_url or not page_url.startswith("http"):
+            return ""
+
+        # 仅在 yt-dlp 可用时走合流下载；blob: 地址不能直链，直接跳过
+        if not video_extractor.available():
+            return ""
+
+        result = video_extractor.download(page_url, self.save_dir, title_hint=title)
+        return result.get("video", "") if result.get("ok") else ""
+
     def save_all(self, resources: dict) -> list:
         saved = []
         if not resources:
             return saved
 
-        base_url = resources.get("source_url", "")
         title = self._safe_name(resources.get("title") or resources.get("author") or "mln")
 
         # 简介/元信息落盘为文本
         if resources.get("description") or resources.get("title"):
             saved.append(self._save_description(resources))
 
-        video = self._abs_url(resources.get("video"), base_url)
-        if video.startswith("http"):
-            saved.append(self._download_url(video, f"{title}.mp4"))
+        # 视频：yt-dlp 按页面链接提取真实分片并合流 MP4
+        video_path = self._download_video(resources, title)
+        if video_path:
+            saved.append(video_path)
 
+        # 封面：可直链的静态图片直接下载
+        base_url = resources.get("source_url", "")
         cover = self._abs_url(resources.get("cover"), base_url)
         if cover.startswith("http"):
             ext = ".jpg"
@@ -74,6 +93,10 @@ class Downloader:
                 ext = ".png"
             elif ".webp" in cover:
                 ext = ".webp"
-            saved.append(self._download_url(cover, f"{title}_cover{ext}"))
+            try:
+                saved.append(self._download_url(cover, f"{title}_cover{ext}"))
+            except Exception:
+                # 封面失败不阻断整体流程
+                pass
 
         return saved

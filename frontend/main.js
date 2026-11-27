@@ -17,21 +17,21 @@ function backendDir() {
 }
 
 function resolvePythonCommand(backendRoot) {
-  // 优先携带的虚拟环境解释器，其次系统 py -3.8 / python
+  // 优先携带的虚拟环境解释器，其次系统 py / python
   const venvPy = process.platform === 'win32'
     ? path.join(backendRoot, 'venv', 'Scripts', 'python.exe')
     : path.join(backendRoot, 'venv', 'bin', 'python');
-  if (fs.existsSync(venvPy)) return venvPy;
-  return process.platform === 'win32' ? 'py' : 'python3';
+  if (fs.existsSync(venvPy)) return { cmd: venvPy, args: [] };
+  return process.platform === 'win32'
+    ? { cmd: 'py', args: ['-3.8'] }
+    : { cmd: 'python3', args: [] };
 }
 
 function startBackend() {
   const root = backendDir();
   const backendEntry = path.join(root, 'server.py');
-  const cmd = resolvePythonCommand(root);
-  const args = process.platform === 'win32' && cmd === 'py'
-    ? ['-3.8', backendEntry, '--port', String(backendPort)]
-    : [backendEntry, '--port', String(backendPort)];
+  const { cmd, args: baseArgs } = resolvePythonCommand(root);
+  const args = [...baseArgs, backendEntry, '--port', String(backendPort)];
 
   pythonProc = spawn(cmd, args, {
     cwd: root,

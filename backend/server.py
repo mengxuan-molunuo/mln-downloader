@@ -11,6 +11,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core.downloader import Downloader
+from core import video_extractor
 VERSION = "0.1.0"
 STATE = {"save_dir": None}
 
@@ -58,10 +59,24 @@ class MLNHandler(BaseHTTPRequestHandler):
         if parsed.path == "/parse":
             platform = body.get("platform", "")
             url = body.get("url", "")
-            # 前端已在 webview 内抓取好资源信息，后端直接采用并补齐字段
+            # 前端已在 webview 内抓取好资源信息，作为兜底字段
             resources = body.get("resources") or {}
             resources.setdefault("category", platform)
             resources.setdefault("source_url", url)
+
+            # 用 yt-dlp 按页面链接补全标题/作者/封面等真实元信息；
+            # 提取失败时保留前端抓取的结果。
+            if url and url.startswith("http") and video_extractor.available():
+                probe = video_extractor.probe(url)
+                if probe.get("extractable"):
+                    resources["title"] = resources.get("title") or probe.get("title", "")
+                    resources["author"] = resources.get("author") or probe.get("author", "")
+                    resources["cover"] = resources.get("cover") or probe.get("cover", "")
+                    resources["duration"] = probe.get("duration", "")
+                    resources["source_url"] = probe.get("source_url") or url
+                    resources["video"] = "可解析视频流（yt-dlp）"
+                else:
+                    resources.setdefault("video", "")
             self._send_json({"ok": True, "platform": platform, "resources": resources})
             return
 
@@ -75,7 +90,10 @@ class MLNHandler(BaseHTTPRequestHandler):
             os.makedirs(save_dir, exist_ok=True)
             downloader = Downloader(save_dir)
             saved = downloader.save_all(resources)
-            self._send_json({"ok": True, "saved": saved})
+            video_msg = ""
+            if not any(f.lower().endswith(".mp4") for f in saved):
+                video_msg = "（未生成 MP4：该页面可能无公开视频流，或需要登录/Cookie）"
+            self._send_json({"ok": True, "saved": saved, "message": video_msg})
             return
 
         self._send_json({"ok": False, "message": "not found"}, 404)

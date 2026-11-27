@@ -12,6 +12,10 @@ test-output/
 *.log
 app-screenshot*.png
 
+# 随包后端虚拟环境（打包时携带，不进 Git）
+backend/venv/
+backend/bin/
+
 # 系统文件
 Thumbs.db
 .DS_Store

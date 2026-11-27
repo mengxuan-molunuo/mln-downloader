@@ -247,7 +247,8 @@ async function download() {
       body: JSON.stringify({ resources: state.parsed.resources, saveDir: state.saveDir })
     });
     const data = await res.json();
-    setStatus(data.ok ? `下载完成：${data.saved || ''}` : `下载失败：${data.message || ''}`);
+    const note = data.message ? ` ${data.message}` : '';
+    setStatus(data.ok ? `下载完成：${(data.saved || []).join('；')}${note}` : `下载失败：${data.message || ''}`);
   } catch (err) {
     setStatus(`下载失败：${err.message}`);
   }

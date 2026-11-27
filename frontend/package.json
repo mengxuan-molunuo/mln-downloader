@@ -33,7 +33,15 @@
     "extraResources": [
       {
         "from": "../backend",
-        "to": "backend"
+        "to": "backend",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/venv/**/Lib/site-packages/**/__pycache__/**",
+          "!**/venv/**/Scripts/activate*",
+          "!**/venv/**/Scripts/Activate.ps1"
+        ]
       }
     ]
   }
