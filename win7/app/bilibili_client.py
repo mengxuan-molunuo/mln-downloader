@@ -88,10 +88,28 @@ def safe_filename(name, max_len=80):
     return (name[:max_len] if len(name) > max_len else name) or "untitled"
 
 
+def describe_request_error(exc):
+    """把 requests 异常翻译成可读中文，便于前端/日志定位。"""
+    import requests as _rq
+    if isinstance(exc, _rq.exceptions.Timeout):
+        return "网络请求超时，请检查网络后重试"
+    if isinstance(exc, _rq.exceptions.SSLError):
+        return "证书校验失败（SSL），可能被安全软件/代理拦截"
+    if isinstance(exc, _rq.exceptions.ProxyError):
+        return "代理连接失败，请检查系统代理设置"
+    if isinstance(exc, _rq.exceptions.ConnectionError):
+        return "无法连接到 B 站服务器，可能是网络、防火墙或代理拦截"
+    if isinstance(exc, _rq.exceptions.RequestException):
+        return "网络请求失败：%s" % (exc or "未知错误")
+    return str(exc) or "未知错误"
+
+
 class BilibiliClient:
-    def __init__(self):
+    def __init__(self, proxies=None):
         self.session = requests.Session()
         self.session.headers.update(HEADERS)
+        if proxies:
+            self.session.proxies.update(proxies)
         self._wbi_keys = None
         self.logged_in = False
         self.logged_uname = ""
@@ -152,8 +170,11 @@ class BilibiliClient:
 
     # ---------- 信息抓取 ----------
     def fetch_view(self, bvid):
-        r = self.session.get(API_VIEW, params={"bvid": bvid}, timeout=15)
-        j = r.json()
+        try:
+            r = self.session.get(API_VIEW, params={"bvid": bvid}, timeout=15)
+            j = r.json()
+        except Exception as e:
+            raise RuntimeError(describe_request_error(e))
         if j.get("code") != 0:
             raise RuntimeError("%s %s" % (j.get("code"), j.get("message", "获取视频信息失败")))
         return j["data"]
@@ -283,8 +304,8 @@ class BilibiliClient:
         if not data.get("SESSDATA"):
             return False
         try:
-            os.makedirs(os.path.dirname(self.cookie_file), exist_ok=True)
-            with open(self.cookie_file, "w", encoding="utf-8") as f:
+            os.makedirs(os.path.dirname(COOKIE_FILE), exist_ok=True)
+            with open(COOKIE_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             return True
         except Exception:
@@ -347,8 +368,11 @@ class BilibiliClient:
         return uname
 
     def qrcode_generate(self):
-        r = self.session.get(API_QRCODE_GEN, timeout=10)
-        j = r.json()
+        try:
+            r = self.session.get(API_QRCODE_GEN, timeout=10)
+            j = r.json()
+        except Exception as e:
+            raise RuntimeError(describe_request_error(e))
         if j.get("code") != 0:
             raise RuntimeError(j.get("message", "二维码生成失败"))
         d = j.get("data") or {}
@@ -370,8 +394,22 @@ class BilibiliClient:
             return "ok", "登录成功"
         return "wait", "等待扫码…"
 
-    def download_file(self, url, path, cancel=None, progress=None):
-        with self.session.get(url, stream=True, timeout=30) as r:
+    def _direct_session(self):
+        """构造一个绕过系统代理的直连会话（代理切断 TLS 时兜底用）。"""
+        s = requests.Session()
+        s.headers.update(HEADERS)
+        s.trust_env = False
+        s.proxies = {"http": None, "https": None}
+        for ck in self.session.cookies:
+            try:
+                s.cookies.set(ck.name, ck.value, domain=ck.domain or ".bilibili.com")
+            except Exception:
+                pass
+        return s
+
+    def download_file(self, url, path, cancel=None, progress=None, direct=False):
+        sess = self._direct_session() if direct else self.session
+        with sess.get(url, stream=True, timeout=30) as r:
             r.raise_for_status()
             total = int(r.headers.get("content-length") or 0)
             done = 0

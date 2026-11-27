@@ -9,7 +9,7 @@ const PLATFORMS = [
   { id: 'tiktok', name: 'TikTok', color: '#25F4EE' }
 ];
 
-const state = { activePlatform: null, items: [], selected: new Set(), profile: { name: '', avatar: '' } };
+const state = { activePlatform: null, items: [], selected: new Set(), profile: { name: '', avatar: '' }, diag: null };
 const $ = (id) => document.getElementById(id);
 
 // ---------- 平台列表 ----------
@@ -40,16 +40,25 @@ function renderAccount() {
   const avatarBox = $('accountAvatar');
   const nameEl = $('accountName');
   const subEl = $('accountSub');
+  const btn = $('btnAccount');
   const p = state.activePlatform;
   if (state.profile.name) {
     nameEl.textContent = state.profile.name;
     subEl.textContent = p ? `${p.name} · 已登录` : '已登录';
     avatarBox.innerHTML = state.profile.avatar
       ? `<img src="${state.profile.avatar}" alt="" />` : state.profile.name.slice(0, 1).toUpperCase();
+    btn.textContent = '退出';
+    btn.classList.add('logged');
+    const logoutBtn = $('btnLogout');
+    if (logoutBtn) logoutBtn.style.display = 'block';
   } else {
     nameEl.textContent = '未登录';
     subEl.textContent = p ? `点击 ${p.name} 需在网页内登录` : '选择平台查看状态';
     avatarBox.textContent = '?';
+    btn.textContent = '登录';
+    btn.classList.remove('logged');
+    const logoutBtn = $('btnLogout');
+    if (logoutBtn) logoutBtn.style.display = 'none';
   }
 }
 
@@ -66,9 +75,122 @@ async function refreshLogin() {
   const res = await api('login_status');
   if (res) {
     state.profile = res.ok ? { name: res.uname, avatar: '' } : { name: '', avatar: '' };
-    $('backendStatus').textContent = `后端：在线 · ffmpeg ${res.ffmpeg ? '√' : '×'} · yt-dlp ${res.ytdlp ? '√' : '×'}`;
     renderAccount();
   }
+  await loadDiagnostics();
+}
+
+async function loadDiagnostics() {
+  const d = await api('diagnostics');
+  if (!d) return;
+  state.diag = d;
+  const wv = d.webview2 ? 'WebView2 √' : 'WebView2 ×';
+  const proxy = d.proxy ? '代理 √' : '直连';
+  $('backendStatus').textContent =
+    `后端：在线 · ffmpeg ${d.ffmpeg ? '√' : '×'} · yt-dlp ${d.ytdlp ? '√' : '×'} · ${wv} · ${proxy}`;
+}
+
+function showDiagnostics() {
+  const d = state.diag;
+  const body = $('previewBody');
+  if (!d) { body.innerHTML = '<p class="muted">诊断信息尚未加载。</p>'; return; }
+  const rows = [
+    ['程序', 'MLN Downloader · Win7 版'],
+    ['ffmpeg', d.ffmpeg ? '可用' : '未检测到（将保存无音轨流）'],
+    ['yt-dlp', d.ytdlp ? '可用' : '未安装（仅支持 B 站官方接口）'],
+    ['二维码库', d.qrcode ? '可用' : '缺失'],
+    ['WebView2 运行时', `${d.webview2 ? '可用' : '缺失'}（${d.webview2_desc}）`],
+    ['.NET Framework', d.dotnet ? '满足' : '过低'] + (d.dotnet_rel ? `（Release ${d.dotnet_rel}）` : ''),
+    ['系统代理', d.proxy ? JSON.stringify(d.proxy) : '无（直连）'],
+    ['日志目录', d.app_data],
+    ['日志文件', d.log_path],
+  ];
+  body.innerHTML = rows.map(([k, v]) =>
+    `<div class="preview-item"><div class="label">${k}</div><div class="value">${v}</div></div>`).join('') +
+    (d.tail_log ? `<div class="preview-item"><div class="label">最近日志</div><div class="value" style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:12px">${escapeHtml(d.tail_log)}</div></div>` : '');
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------- 登录弹窗 ----------
+let qrKey = null, qrPoll = null;
+
+function openLogin() {
+  $('loginModal').classList.add('show');
+  switchTab('scan');
+}
+
+function closeLogin() {
+  $('loginModal').classList.remove('show');
+  if (qrPoll) { clearInterval(qrPoll); qrPoll = null; }
+}
+
+function switchTab(mode) {
+  document.querySelectorAll('.mtab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  $('scanPane').style.display = mode === 'scan' ? '' : 'none';
+  $('cookiePane').style.display = mode === 'cookie' ? '' : 'none';
+  if (mode === 'scan') refreshQr();
+}
+
+async function refreshQr() {
+  $('qrStatus').textContent = '生成二维码中…';
+  const r = await api('qrcode_login');
+  if (!r) { $('qrStatus').textContent = '调用失败，稍后重试'; return; }
+  if (!r.ok) { $('qrStatus').textContent = '生成失败：' + (r.err || '?'); return; }
+  qrKey = r.key;
+  $('qrImg').src = r.img;
+  $('qrStatus').textContent = '等待扫码：请用手机 B 站 App 扫码';
+  if (qrPoll) clearInterval(qrPoll);
+  qrPoll = setInterval(pollQr, 3000);
+}
+
+async function pollQr() {
+  if (!qrKey) return;
+  const r = await api('qrcode_poll', qrKey);
+  if (!r) return;
+  // 后端返回元组 [status, msg]，兼容对象写法
+  const status = Array.isArray(r) ? r[0] : r.status;
+  const msg = Array.isArray(r) ? r[1] : r.msg;
+  if (status === 'ok') {
+    clearInterval(qrPoll); qrPoll = null;
+    $('qrStatus').textContent = '登录成功';
+    await refreshLogin();
+    closeLogin();
+  } else if (status === 'expired') {
+    clearInterval(qrPoll); qrPoll = null;
+    $('qrStatus').textContent = '二维码已过期，点击刷新';
+  } else if (status === 'scan') {
+    $('qrStatus').textContent = '已扫码，请在手机上确认';
+  } else if (status === 'fail') {
+    clearInterval(qrPoll); qrPoll = null;
+    $('qrStatus').textContent = '轮询失败：' + (msg || '?');
+  } else {
+    $('qrStatus').textContent = msg || '等待扫码…';
+  }
+}
+
+async function cookieLogin() {
+  const c = $('cookieText').value.trim();
+  if (!c) { setStatus('请粘贴 Cookie'); return; }
+  const r = await api('login_by_cookies', c);
+  if (r && r.ok) {
+    setStatus('登录成功：' + r.uname);
+    await refreshLogin();
+    closeLogin();
+  } else {
+    setStatus('登录失败：' + ((r && r.err) || '未知错误'));
+  }
+}
+
+async function doLogout() {
+  await api('logout');
+  state.profile = { name: '', avatar: '' };
+  renderAccount();
+  closeLogin();
+  setStatus('已退出登录');
+  refreshLogin();
 }
 
 // ---------- 解析 ----------
@@ -161,7 +283,22 @@ function setStatus(text) { $('statusText').textContent = text; }
 $('btnResolve').addEventListener('click', resolve);
 $('btnDownload').addEventListener('click', download);
 $('btnSettings').addEventListener('click', () => setStatus('设置：语言、后台运行、版本线（待实现）'));
-$('btnAbout').addEventListener('click', () => setStatus('MLN Downloader · 开源工具，仅下载有权保存的公开内容'));
+$('btnAbout').addEventListener('click', showDiagnostics);
+$('btnLog').addEventListener('click', async () => {
+  const r = await api('open_log_dir');
+  if (r && r.ok) setStatus('已打开日志目录：' + r.dir);
+  else setStatus('打开日志目录失败，可手动查看：' + (state.diag ? state.diag.log_path : ''));
+});
+
+// ---------- 登录事件 ----------
+$('btnAccount').addEventListener('click', openLogin);
+$('btnCloseLogin').addEventListener('click', closeLogin);
+$('btnRefreshQr').addEventListener('click', refreshQr);
+$('btnCookieLogin').addEventListener('click', cookieLogin);
+$('btnLogout').addEventListener('click', doLogout);
+document.querySelectorAll('.mtab').forEach(t =>
+  t.addEventListener('click', () => switchTab(t.dataset.mode))
+);
 
 // ---------- 初始化 ----------
 renderPlatforms();

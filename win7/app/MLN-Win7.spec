@@ -20,6 +20,7 @@ a = Analysis(
         'requests',
         'PIL',
         'qrcode',
+        'pypng',
     ],
     hookspath=[],
     hooksconfig={},

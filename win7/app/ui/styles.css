@@ -168,3 +168,50 @@ button { cursor: pointer; font-family: inherit; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 6px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.22); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 账号登录按钮 ---------- */
+.account-btn {
+  margin-left: auto; flex: none; padding: 7px 13px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--theme), var(--theme-2));
+  color: #fff; border: none; font-weight: 600; font-size: 12px; cursor: pointer;
+}
+.account-btn.logged { background: var(--panel-3); color: var(--theme-2); border: 1px solid rgba(255,69,0,.5); }
+
+/* ---------- 登录弹窗 ---------- */
+.modal-mask {
+  position: fixed; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(4px);
+  display: none; align-items: center; justify-content: center; z-index: 50;
+}
+.modal-mask.show { display: flex; }
+.modal-box {
+  width: 400px; max-width: 92vw; max-height: 86vh; overflow: auto;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow); padding: 20px;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.modal-head h3 { font-size: 16px; }
+.modal-close { background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; }
+.modal-close:hover { color: var(--text); }
+.modal-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.mtab {
+  flex: 1; padding: 9px 0; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--panel-3); color: var(--muted); cursor: pointer; font-size: 13px;
+}
+.mtab.active { background: linear-gradient(135deg, rgba(255,69,0,.2), rgba(255,106,51,.1)); color: var(--text); border-color: rgba(255,69,0,.5); }
+.qr-wrap { display: flex; justify-content: center; margin-bottom: 10px; }
+.qr-img { width: 200px; height: 200px; border-radius: 12px; background: #fff; }
+.qr-status { text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+.ghost-btn {
+  display: block; margin: 0 auto; padding: 8px 16px; border-radius: 10px;
+  background: var(--panel-3); color: var(--text); border: 1px solid var(--border); cursor: pointer; font-size: 12px;
+}
+.ghost-btn:hover { background: var(--panel-3); filter: brightness(1.12); }
+.hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; line-height: 1.5; }
+#cookieText {
+  width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+  color: var(--text); padding: 10px; font-family: Consolas, monospace; font-size: 12px; resize: vertical;
+}
+#cookieText:focus { outline: none; border-color: rgba(255,69,0,.6); }
+#btnCookieLogin { margin-top: 12px; width: 100%; }
+.modal-footer { margin-top: 14px; }
+.modal-footer .ghost-btn { color: #f87171; }

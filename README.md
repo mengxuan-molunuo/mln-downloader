@@ -2,6 +2,12 @@
 
 多平台视频 / 封面 / 头像 / 简介下载工具。架构为 **Electron（JS + HTML 前端，内置浏览器）+ Python 3.8（解析下载后端）**，计划开源发布于 GitHub，按国内版、国外版、通用版分发包。
 
+## 下载
+
+- [Windows 10 / 11 安装包（约 104 MB）](https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-x64-setup.exe)
+- [Windows 7 兼容版（约 60 MB，单文件绿色版）](https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-win7-x64.exe)
+- 可视化下载页：[docs/index.html](docs/index.html) · [Release 页面](https://github.com/mengxuan-molunuo/mln-downloader/releases/tag/v0.1.0)
+
 ## 目录结构
 
 ```

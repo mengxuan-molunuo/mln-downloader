@@ -15,12 +15,19 @@ except Exception:
 
 
 class YtDlpHelper:
-    def __init__(self):
+    def __init__(self, proxies=None):
         self.cookie_str = None
         self.cookiefile = None
+        self.proxies = proxies or None
 
     def available(self):
         return HAS_YTDLP
+
+    def _proxy_opts(self):
+        if not self.proxies:
+            return {}
+        proxy = self.proxies.get("https") or self.proxies.get("http")
+        return {"proxy": proxy} if proxy else {}
 
     def _ensure_cookie_file(self):
         if not self.cookie_str:
@@ -43,6 +50,7 @@ class YtDlpHelper:
         if not HAS_YTDLP:
             return {"ok": False, "error": "yt-dlp 未安装"}
         opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
+        opts.update(self._proxy_opts())
         cf = self._ensure_cookie_file()
         if cf:
             opts["cookiefile"] = cf
@@ -81,6 +89,7 @@ class YtDlpHelper:
             "quiet": True, "no_warnings": True,
             "progress_hooks": [lambda d: self._hook(d, progress_cb, cancel_check)],
         }
+        opts.update(self._proxy_opts())
         cf = self._ensure_cookie_file()
         if cf:
             opts["cookiefile"] = cf

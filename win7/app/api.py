@@ -13,7 +13,12 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import base64
+
+import webview
+
+import appdiag
 
 try:
     import qrcode as _qrcode
@@ -23,7 +28,7 @@ except Exception:
 
 from bilibili_client import (
     BilibiliClient, BV_RE, URL_RE, strip_html, fmt_count, fmt_duration,
-    safe_filename,
+    safe_filename, describe_request_error,
 )
 from ytdlp_helper import YtDlpHelper
 
@@ -81,8 +86,9 @@ FFMPEG = find_ffmpeg()
 
 class Api:
     def __init__(self):
-        self._bili = BilibiliClient()
-        self._ytdlp = YtDlpHelper()
+        self._proxies = appdiag.read_system_proxy()
+        self._bili = BilibiliClient(proxies=self._proxies)
+        self._ytdlp = YtDlpHelper(proxies=self._proxies)
         self._window = None
         self._cancel_flag = False
         self._items = []
@@ -100,11 +106,43 @@ class Api:
             pass
 
     def _log(self, text):
+        appdiag.log("INFO", text)
         self._push("log", {"text": text, "ts": datetime.datetime.now().strftime("%H:%M:%S")})
 
     # ---------- 基础 ----------
     def ping(self):
         return "pong"
+
+    def diagnostics(self):
+        """返回运行环境诊断信息，供前端展示与排障。"""
+        wv_ok, wv_desc = appdiag.check_webview2()
+        dotnet_ok, dotnet_rel = appdiag.check_dotnet()
+        return {
+            "ok": True,
+            "ffmpeg": bool(FFMPEG),
+            "ytdlp": self._ytdlp.available(),
+            "qrcode": HAS_QR,
+            "webview2": wv_ok,
+            "webview2_desc": wv_desc,
+            "dotnet": dotnet_ok,
+            "dotnet_rel": dotnet_rel,
+            "proxy": self._proxies or None,
+            "log_path": appdiag.log_path(),
+            "app_data": appdiag.app_data_dir(),
+            "sys": appdiag.system_info(),
+            "tail_log": appdiag.tail_log(60),
+        }
+
+    def open_log_dir(self):
+        """在资源管理器中打开日志目录。"""
+        d = appdiag.app_data_dir()
+        try:
+            os.makedirs(d, exist_ok=True)
+            subprocess.Popen(["explorer", d])
+            return {"ok": True, "dir": d}
+        except Exception as e:
+            appdiag.log("ERROR", "打开日志目录失败：%s" % e)
+            return {"ok": False, "err": str(e)}
 
     def login_status(self):
         ok, uname = self._bili.login_status()
@@ -113,7 +151,8 @@ class Api:
 
     # ---------- 解析 ----------
     def resolve_texts(self, texts):
-        threading.Thread(target=self._resolve_worker, args=(texts,), daemon=True).start()
+        threading.Thread(target=appdiag.safe_worker(self._resolve_worker),
+                         args=(texts,), daemon=True).start()
         return {"started": True}
 
     def _resolve_worker(self, texts):
@@ -134,7 +173,7 @@ class Api:
                     info = self._bili.fetch_video(bv)
                     self._add_bili_items(info)
             except Exception as e:
-                self._log("✗ 解析失败 %s：%s" % (bv, e))
+                self._log("✗ 解析失败 %s：%s" % (bv, describe_request_error(e)))
         for url in other:
             try:
                 if self._ytdlp.available():
@@ -146,7 +185,7 @@ class Api:
                 else:
                     self._log("✗ 未安装 yt-dlp，无法解析非B站链接")
             except Exception as e:
-                self._log("✗ 解析失败 %s：%s" % (url[:60], e))
+                self._log("✗ 解析失败 %s：%s" % (url[:60], describe_request_error(e)))
         self._push("resolveDone", self._summary())
 
     def _add_bili_items(self, info):
@@ -194,8 +233,12 @@ class Api:
         return {"count": len(self._items), "items": self._items}
 
     # ---------- 下载 ----------
-    def download(self, ids, options):
-        threading.Thread(target=self._download_worker, args=(ids, options), daemon=True).start()
+    def download(self, payload):
+        payload = payload or {}
+        ids = payload.get("ids")
+        options = payload.get("options") or {}
+        threading.Thread(target=appdiag.safe_worker(self._download_worker),
+                         args=(ids, options), daemon=True).start()
         return {"started": True}
 
     def cancel(self):
@@ -243,7 +286,7 @@ class Api:
                     out, msg = self._dl_text(it, dest)
                 self._log("✓ [%d/%d] %s" % (i + 1, total, msg))
             except Exception as e:
-                self._log("✗ [%d/%d] %s 失败：%s" % (i + 1, total, it["title"][:30], e))
+                self._log("✗ [%d/%d] %s 失败：%s" % (i + 1, total, it["title"][:30], describe_request_error(e)))
         self._push("progress", {"pct": 100, "status": "下载结束"})
         self._push("downloadDone", {"total": total})
 
@@ -266,20 +309,44 @@ class Api:
         tmpdir = tempfile.mkdtemp(prefix="mln_tmp_")
         try:
             vpath = os.path.join(tmpdir, "video.m4s")
-            self._bili.download_file(st["video"], vpath,
-                                     cancel=lambda: self._cancel_flag,
-                                     progress=lambda p: self._push("progress", {"pct": p, "status": "下载视频流 %s …" % qname}))
+
+            def _fetch(url, path, label):
+                last = None
+                for attempt, direct in ((1, False), (2, True)):
+                    try:
+                        self._bili.download_file(
+                            url, path,
+                            cancel=lambda: self._cancel_flag,
+                            progress=lambda p: self._push("progress", {"pct": p, "status": "%s %s …" % (label, qname)}),
+                            direct=direct)
+                        return True, None
+                    except Exception as e:
+                        last = e
+                        appdiag.log("ERROR", "%s 下载失败(第%d次, %s)：%r" %
+                                    (label, attempt, "直连" if direct else "代理", e))
+                        if attempt == 1 and not self._cancel_flag:
+                            time.sleep(1)
+                return False, last
+
+            vok, verr = _fetch(st["video"], vpath, "下载视频流")
+            if not vok:
+                raise RuntimeError(describe_request_error(verr))
+
             audio_ok = False
             apath = None
-            if FFMPEG and st.get("audio"):
+            audio_err = ""
+            if not FFMPEG:
+                audio_err = "未检测到 ffmpeg，无法合并音画"
+                appdiag.log("ERROR", "未检测到 ffmpeg，跳过音频合并")
+            elif not st.get("audio"):
+                audio_err = "音频流地址为空（该清晰度可能需登录后获取）"
+                appdiag.log("WARN", "音频地址为空：%s" % qname)
+            else:
                 apath = os.path.join(tmpdir, "audio.m4s")
-                try:
-                    self._bili.download_file(st["audio"], apath,
-                                              cancel=lambda: self._cancel_flag,
-                                              progress=lambda p: self._push("progress", {"pct": p, "status": "下载音频流 %s …" % qname}))
-                    audio_ok = True
-                except Exception:
-                    audio_ok = False
+                aok, aerr = _fetch(st["audio"], apath, "下载音频流")
+                audio_ok = aok
+                if not audio_ok:
+                    audio_err = describe_request_error(aerr)
             base = safe_filename("%s_%s" % (info["title"], qname))
             if audio_ok:
                 out = os.path.join(dest, base + ".mp4")
@@ -287,13 +354,18 @@ class Api:
                                      capture_output=True)
                 if sub.returncode == 0:
                     return out, "视频已保存：%s" % os.path.basename(out)
+                err_tail = ""
+                try:
+                    err_tail = (sub.stderr or b"").decode("utf-8", "ignore")[-300:]
+                except Exception:
+                    pass
+                appdiag.log("ERROR", "ffmpeg 音画合并失败 rc=%s：%s" % (sub.returncode, err_tail))
                 out = os.path.join(dest, base + "_无音轨.m4s")
                 shutil.move(vpath, out)
-                return out, "音画合并失败，已保存无音轨视频流：%s" % os.path.basename(out)
+                return out, "音画合并失败（%s），已保存无音轨视频流：%s" % (audio_err or "ffmpeg", os.path.basename(out))
             out = os.path.join(dest, base + "_无音轨.m4s")
             shutil.move(vpath, out)
-            return out, ("未检测到 ffmpeg，已保存无音轨视频流：%s" % os.path.basename(out)
-                         if not FFMPEG else "音频流不可用，已保存无音轨视频流：%s" % os.path.basename(out))
+            return out, "%s，已保存无音轨视频流：%s" % (audio_err or "音频流不可用", os.path.basename(out))
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -345,19 +417,27 @@ class Api:
             data = base64.b64encode(buf.getvalue()).decode()
             return {"ok": True, "key": key, "img": "data:image/png;base64," + data}
         except Exception as e:
-            return {"ok": False, "err": str(e)}
+            appdiag.log("ERROR", "二维码生成失败：%s" % e)
+            return {"ok": False, "err": describe_request_error(e)}
 
     def qrcode_poll(self, key):
-        return self._bili.qrcode_poll(key)
+        try:
+            return self._bili.qrcode_poll(key)
+        except Exception as e:
+            appdiag.log("ERROR", "二维码轮询失败：%s" % e)
+            return "fail", describe_request_error(e)
 
     def login_by_cookies(self, cookie_str):
         try:
             uname = self._bili.login_by_cookies(cookie_str)
             self._bili.save_cookies()
+            appdiag.log("INFO", "Cookie 登录成功：%s" % uname)
             return {"ok": True, "uname": uname}
         except Exception as e:
-            return {"ok": False, "err": str(e)}
+            appdiag.log("ERROR", "Cookie 登录失败：%s" % e)
+            return {"ok": False, "err": describe_request_error(e)}
 
     def logout(self):
         self._bili.logout()
+        appdiag.log("INFO", "已退出登录")
         return {"ok": True}

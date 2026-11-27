@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MLN Downloader · 下载</title>
+<style>
+  :root{
+    --bg:#15161a; --card:#1f2128; --card2:#262832; --line:#2c2f38;
+    --text:#e8eaed; --muted:#9aa0aa; --blue:#00a1d6; --pink:#fb7299;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#22303c 0%,var(--bg) 60%);
+    color:var(--text);min-height:100vh;padding:48px 20px 64px;
+  }
+  .wrap{max-width:960px;margin:0 auto}
+  header{text-align:center;margin-bottom:40px}
+  .logo{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:64px;height:64px;border-radius:18px;margin-bottom:18px;
+    background:linear-gradient(135deg,var(--blue),var(--pink));
+    font-size:30px;font-weight:800;color:#fff;
+  }
+  h1{font-size:32px;letter-spacing:1px;margin-bottom:10px}
+  .sub{color:var(--muted);font-size:15px;line-height:1.7}
+  .badge{
+    display:inline-block;margin-top:14px;padding:5px 14px;border-radius:999px;
+    border:1px solid var(--line);color:var(--muted);font-size:13px;
+  }
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:34px 0}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:26px;display:flex;flex-direction:column;gap:14px;
+    transition:transform .15s ease,border-color .15s ease;
+  }
+  .card:hover{transform:translateY(-3px);border-color:var(--blue)}
+  .card.recommend{border-color:var(--blue)}
+  .tag{
+    align-self:flex-start;font-size:12px;padding:3px 10px;border-radius:8px;
+    background:rgba(0,161,214,.15);color:var(--blue);
+  }
+  .tag.alt{background:rgba(251,114,153,.15);color:var(--pink)}
+  .card h2{font-size:20px}
+  .meta{color:var(--muted);font-size:14px;line-height:1.8}
+  .meta b{color:var(--text);font-weight:600}
+  .btn{
+    margin-top:auto;display:block;text-align:center;text-decoration:none;
+    padding:13px 18px;border-radius:13px;font-size:15px;font-weight:700;color:#fff;
+    background:linear-gradient(135deg,var(--blue),#0088b3);
+  }
+  .btn.ghost{
+    background:transparent;border:1px solid var(--line);color:var(--text);
+  }
+  .btn:hover{filter:brightness(1.1)}
+  .section{
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:26px;margin-top:22px;
+  }
+  .section h3{font-size:17px;margin-bottom:14px}
+  ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}
+  @media(max-width:760px){ul{grid-template-columns:1fr}}
+  li{color:var(--muted);font-size:14px;padding-left:20px;position:relative;line-height:1.6}
+  li::before{content:"";position:absolute;left:0;top:9px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
+  .notes{font-size:14px;color:var(--muted);line-height:1.9}
+  .notes b{color:var(--text)}
+  footer{text-align:center;margin-top:38px;color:var(--muted);font-size:13px;line-height:1.9}
+  footer a{color:var(--blue);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">M</div>
+    <h1>MLN Downloader</h1>
+    <p class="sub">多平台视频 / 封面 / 头像 / 简介下载工具，支持 B 站、抖音、快手、小红书、YouTube、TikTok、Twitch、Reddit、Twitter/X 等。</p>
+    <span class="badge">当前版本 v0.1.0 · 64 位 Windows</span>
+  </header>
+
+  <div class="grid">
+    <div class="card recommend">
+      <span class="tag">推荐 · Windows 10 / 11</span>
+      <h2>标准安装包</h2>
+      <div class="meta">
+        <div>格式：<b>NSIS 安装程序（.exe）</b></div>
+        <div>大小：<b>约 104 MB</b></div>
+        <div>环境：Electron 界面 + Python 3.13 后端，随包 ffmpeg</div>
+        <div>适用：Windows 10 1809 及以上、Windows 11</div>
+      </div>
+      <a class="btn" href="https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-x64-setup.exe">下载安装包</a>
+    </div>
+
+    <div class="card">
+      <span class="tag alt">兼容 · Windows 7</span>
+      <h2>Win7 兼容版</h2>
+      <div class="meta">
+        <div>格式：<b>单文件绿色版（.exe）</b></div>
+        <div>大小：<b>约 60 MB</b></div>
+        <div>环境：pywebview + Python 3.8，随包 ffmpeg</div>
+        <div>适用：Windows 7 / 8 及无法安装新版运行时的机器</div>
+      </div>
+      <a class="btn ghost" href="https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-win7-x64.exe">下载 Win7 版</a>
+    </div>
+  </div>
+
+  <div class="section">
+    <h3>主要功能</h3>
+    <ul>
+      <li>解析并下载视频（含音画合并为 MP4）</li>
+      <li>保存封面、UP 主头像、视频简介</li>
+      <li>B 站扫码 / Cookie 登录，获取高清流</li>
+      <li>多平台链接识别与批量下载</li>
+      <li>下载进度回推与取消</li>
+      <li>运行环境自检与日志落盘排障</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h3>v0.1.0 更新说明</h3>
+    <p class="notes">
+      · 修复 B 站下载出现<b>无音轨</b>的问题：代理中断导致音频流下载失败时，自动切换直连重试；失败原因写入日志，便于排查。<br>
+      · 补齐扫码登录与 Cookie 登录弹窗；修复下载接口参数不匹配导致的报错。<br>
+      · 新增启动自检（WebView2 / .NET / 代理）、全局异常钩子与本地诊断面板。<br>
+      · 随包携带 ffmpeg，音视频直接合成为 MP4。
+    </p>
+  </div>
+
+  <footer>
+    仓库：<a href="https://github.com/mengxuan-molunuo/mln-downloader">mengxuan-molunuo/mln-downloader</a> ·
+    <a href="https://github.com/mengxuan-molunuo/mln-downloader/releases/tag/v0.1.0">查看 Release</a><br>
+    仅用于下载你有权保存的公开内容，请勿用于批量搬运或去水印二次传播。
+  </footer>
+</div>
+</body>
+</html>

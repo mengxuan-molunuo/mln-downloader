@@ -16,14 +16,16 @@
           <div class="name" id="accountName">未登录</div>
           <div class="sub" id="accountSub">选择平台查看状态</div>
         </div>
+        <button class="account-btn" id="btnAccount">登录</button>
       </div>
 
       <div class="section-title">平台</div>
       <div class="platform-list" id="platformList"></div>
 
       <div class="sidebar-footer">
+        <button class="side-btn" id="btnLog">查看日志</button>
         <button class="side-btn" id="btnSettings">设置</button>
-        <button class="side-btn" id="btnAbout">声明</button>
+        <button class="side-btn" id="btnAbout">声明 / 诊断</button>
       </div>
     </aside>
 
@@ -69,6 +71,38 @@
         <div class="progress-text" id="progressText"></div>
       </div>
     </aside>
+  </div>
+
+  <!-- 登录弹窗 -->
+  <div class="modal-mask" id="loginModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>登录 B 站</h3>
+        <button class="modal-close" id="btnCloseLogin">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="mtab active" data-mode="scan">扫码登录</button>
+        <button class="mtab" data-mode="cookie">Cookie 登录</button>
+      </div>
+
+      <div class="m-pane" id="scanPane">
+        <div class="qr-wrap">
+          <img class="qr-img" id="qrImg" alt="二维码" />
+        </div>
+        <div class="qr-status" id="qrStatus">生成二维码中…</div>
+        <button class="ghost-btn" id="btnRefreshQr">刷新二维码</button>
+      </div>
+
+      <div class="m-pane" id="cookiePane" style="display:none">
+        <p class="hint">浏览器 F12 → Application → Cookies，复制整串 Cookie，至少含 SESSDATA / bili_jct / DedeUserID。</p>
+        <textarea id="cookieText" rows="5" placeholder="粘贴 Cookie…"></textarea>
+        <button class="primary" id="btnCookieLogin">登录</button>
+      </div>
+
+      <div class="modal-footer">
+        <button class="ghost-btn" id="btnLogout" style="display:none">退出登录</button>
+      </div>
+    </div>
   </div>
 
   <script src="renderer.js"></script>
