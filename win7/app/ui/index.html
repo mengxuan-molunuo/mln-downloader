@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MLN Downloader</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- 左侧：账号 + 平台栏 -->
+    <aside class="sidebar">
+      <div class="account">
+        <div class="avatar" id="accountAvatar">?</div>
+        <div class="account-info">
+          <div class="name" id="accountName">未登录</div>
+          <div class="sub" id="accountSub">选择平台查看状态</div>
+        </div>
+      </div>
+
+      <div class="section-title">平台</div>
+      <div class="platform-list" id="platformList"></div>
+
+      <div class="sidebar-footer">
+        <button class="side-btn" id="btnSettings">设置</button>
+        <button class="side-btn" id="btnAbout">声明</button>
+      </div>
+    </aside>
+
+    <!-- 中部：链接解析区 -->
+    <section class="center">
+      <div class="resolve-bar">
+        <textarea id="linkInput" rows="3" placeholder="粘贴 B站 / YouTube / 抖音 / 小红书 / 快手 / TikTok 等视频链接，可批量粘贴"></textarea>
+        <div class="resolve-actions">
+          <label class="opt"><input type="checkbox" id="optThumb" checked /> 封面</label>
+          <label class="opt"><input type="checkbox" id="optSubs" /> 字幕</label>
+          <label class="opt"><input type="checkbox" id="optAudio" /> 仅音频</label>
+          <select id="quality">
+            <option value="最高可用">最高可用</option>
+            <option value="高清 1080P">1080P</option>
+            <option value="高清 720P">720P</option>
+            <option value="清晰 480P">480P</option>
+            <option value="流畅 360P">360P</option>
+          </select>
+          <button class="primary" id="btnResolve">解析</button>
+          <button id="btnDownload">下载所选</button>
+        </div>
+      </div>
+
+      <div class="item-list" id="itemList">
+        <p class="muted" id="emptyTip">粘贴链接后点击「解析」，可下载的视频 / 封面 / 头像 / 简介会列在这里。</p>
+      </div>
+
+      <div class="status-bar">
+        <span id="statusText">就绪</span>
+        <span class="spacer"></span>
+        <span id="backendStatus">后端：检测中…</span>
+      </div>
+    </section>
+
+    <!-- 右侧：解析预览 -->
+    <aside class="preview">
+      <div class="section-title">解析结果</div>
+      <div id="previewBody">
+        <p class="muted">当前页面未识别到可下载资源。</p>
+      </div>
+      <div class="progress" id="progressBox" style="display:none">
+        <div class="progress-bar"><div class="fill" id="progressFill"></div></div>
+        <div class="progress-text" id="progressText"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

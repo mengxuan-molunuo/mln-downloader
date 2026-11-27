@@ -16,6 +16,14 @@ app-screenshot*.png
 backend/venv/
 backend/bin/
 
+# Win7 版打包产物与截图
+win7/app/dist/
+win7/app/build/
+win7/app/*.png
+win7/test-out/
+win7/app/bin/
+*.exe
+
 # 系统文件
 Thumbs.db
 .DS_Store
