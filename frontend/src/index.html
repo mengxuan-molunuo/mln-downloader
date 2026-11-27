@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MLN Downloader</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- 左侧选项栏 -->
+    <aside class="sidebar">
+      <div class="account" id="accountBox">
+        <div class="avatar" id="accountAvatar">?</div>
+        <div class="account-meta">
+          <div class="account-name" id="accountName">未登录</div>
+          <div class="account-sub" id="accountSub">选择平台查看状态</div>
+        </div>
+      </div>
+
+      <nav class="platform-list" id="platformList">
+        <!-- 平台入口由 renderer.js 注入 -->
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="side-btn" id="btnSettings">设置</button>
+        <button class="side-btn" id="btnAbout">声明</button>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区 -->
+    <main class="main">
+      <header class="toolbar">
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="在当前页面搜索…" />
+        </div>
+        <div class="toolbar-right">
+          <button class="tool-btn" id="btnSaveDir">保存位置</button>
+          <span class="save-path" id="savePath">未设置目录</span>
+          <button class="tool-btn primary" id="btnDownload">下载</button>
+        </div>
+      </header>
+
+      <section class="content">
+        <!-- 内置浏览器：使用 webview 标签承载官网浏览 -->
+        <div class="browser-wrap">
+          <webview id="webview" src="about:blank" allowpopups></webview>
+          <div class="browser-empty" id="browserEmpty">
+            <p>从左侧选择一个平台开始浏览</p>
+          </div>
+        </div>
+
+        <!-- 解析 / 预览面板 -->
+        <aside class="preview">
+          <div class="preview-head">解析结果</div>
+          <div class="preview-body" id="previewBody">
+            <p class="muted">进入目标视频页面后，作者、视频、简介、封面与 MP4 资源将在此展示。</p>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="statusbar">
+        <span id="statusText">就绪</span>
+        <span class="spacer"></span>
+        <span id="backendStatus">后端：连接中…</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

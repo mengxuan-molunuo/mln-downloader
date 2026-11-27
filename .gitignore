@@ -1,0 +1,16 @@
+# 依赖与构建
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# 本地产物
+test-output/
+*.log
+
+# 系统文件
+Thumbs.db
+.DS_Store
