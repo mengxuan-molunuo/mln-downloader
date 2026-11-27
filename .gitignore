@@ -10,6 +10,7 @@ venv/
 # 本地产物
 test-output/
 *.log
+app-screenshot*.png
 
 # 系统文件
 Thumbs.db
