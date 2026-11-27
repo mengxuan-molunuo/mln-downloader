@@ -277,6 +277,14 @@ webview.addEventListener('did-navigate', () => {
   setTimeout(() => { refreshAccountProfile(); parseCurrentPage(); }, 3000);
 });
 
+// 兜底：链接尝试打开新窗口时，改在当前 webview 内加载，保证解析不丢
+webview.addEventListener('new-window', (e) => {
+  e.preventDefault();
+  if (e.url && /^https?:/.test(e.url)) {
+    webview.src = e.url;
+  }
+});
+
 webview.addEventListener('dom-ready', () => {
   // 解锁自动播放：尝试播放页面内所有音视频，并放行媒体权限
   webview.executeJavaScript(`

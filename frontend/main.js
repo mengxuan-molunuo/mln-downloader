@@ -79,6 +79,16 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
 
+  // 拦截内嵌 webview 的新窗口请求：改为在当前 webview 内跳转，避免视频页弹窗导致解析丢失
+  mainWindow.webContents.on('did-attach-webview', (_e, webContents) => {
+    webContents.setWindowOpenHandler(({ url }) => {
+      if (url && /^https?:/.test(url)) {
+        webContents.loadURL(url);
+      }
+      return { action: 'deny' };
+    });
+  });
+
   // 关闭按钮默认转入后台运行，而不是退出
   mainWindow.on('close', (e) => {
     if (!isQuiting) {
