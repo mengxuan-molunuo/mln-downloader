@@ -1,6 +1,6 @@
 {
   "name": "mln-downloader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MLN 多平台视频下载工具（Electron 前端 + Python 3.8 后端）",
   "main": "main.js",
   "scripts": {
@@ -38,9 +38,11 @@
           "**/*",
           "!**/__pycache__/**",
           "!**/*.pyc",
-          "!**/venv/**/Lib/site-packages/**/__pycache__/**",
-          "!**/venv/**/Scripts/activate*",
-          "!**/venv/**/Scripts/Activate.ps1"
+          "!**/venv313/**/Lib/site-packages/**/__pycache__/**",
+          "!**/venv313/**/Lib/site-packages/pip/**",
+          "!**/venv/**",
+          "!**/venv313/**/Scripts/activate*",
+          "!**/venv313/**/Scripts/Activate.ps1"
         ]
       }
     ]

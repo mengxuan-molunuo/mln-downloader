@@ -16,6 +16,7 @@ from core import video_extractor
 class Downloader:
     def __init__(self, save_dir: str):
         self.save_dir = save_dir
+        self.last_video_result = {}
         os.makedirs(save_dir, exist_ok=True)
 
     @staticmethod
@@ -35,9 +36,9 @@ class Downloader:
 
     def _download_url(self, url: str, filename: str) -> str:
         dest = os.path.join(self.save_dir, filename)
-        req = urllib.request.Request(url, headers={"User-Agent": "MLN/0.1"})
+        req = urllib.request.Request(url, headers={"User-Agent": "MLN/0.2"})
         with urllib.request.urlopen(req, timeout=30) as resp, open(dest, "wb") as f:
-            f.write(resp.read())
+            shutil_copy(resp, f)
         return dest
 
     def _save_description(self, resources: dict) -> str:
@@ -48,6 +49,7 @@ class Downloader:
             f"标题：{resources.get('title', '')}",
             f"分类：{resources.get('category', '')}",
             f"来源：{resources.get('source_url', '')}",
+            f"时长：{resources.get('duration', '')}",
             "",
             f"简介：\n{resources.get('description', '')}",
         ]
@@ -55,21 +57,27 @@ class Downloader:
             f.write("\n".join(lines))
         return note_path
 
-    def _download_video(self, resources: dict, title: str) -> str:
+    def _download_video(self, resources: dict, title: str,
+                        cookies_file: str = "", proxy: str = "") -> str:
         """优先按页面链接用 yt-dlp 下载 MP4；返回落盘路径，失败返回空串。"""
         page_url = resources.get("source_url") or ""
         if not page_url or not page_url.startswith("http"):
+            self.last_video_result = {"ok": False, "error": "缺少页面链接"}
             return ""
-
-        # 仅在 yt-dlp 可用时走合流下载；blob: 地址不能直链，直接跳过
         if not video_extractor.available():
+            self.last_video_result = {"ok": False, "error": "yt-dlp 不可用"}
             return ""
 
-        result = video_extractor.download(page_url, self.save_dir, title_hint=title)
+        result = video_extractor.download(
+            page_url, self.save_dir, title_hint=title,
+            cookies_file=cookies_file, proxy=proxy
+        )
+        self.last_video_result = result
         return result.get("video", "") if result.get("ok") else ""
 
-    def save_all(self, resources: dict) -> list:
+    def save_all(self, resources: dict, cookies_file: str = "", proxy: str = "") -> list:
         saved = []
+        self.last_video_result = {}
         if not resources:
             return saved
 
@@ -80,7 +88,7 @@ class Downloader:
             saved.append(self._save_description(resources))
 
         # 视频：yt-dlp 按页面链接提取真实分片并合流 MP4
-        video_path = self._download_video(resources, title)
+        video_path = self._download_video(resources, title, cookies_file, proxy)
         if video_path:
             saved.append(video_path)
 
@@ -100,3 +108,12 @@ class Downloader:
                 pass
 
         return saved
+
+
+def shutil_copy(src, dst):
+    """流式拷贝，避免大文件一次性读进内存。"""
+    while True:
+        chunk = src.read(1024 * 1024)
+        if not chunk:
+            break
+        dst.write(chunk)

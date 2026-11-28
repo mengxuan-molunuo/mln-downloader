@@ -24,11 +24,28 @@ const state = {
   activePlatform: null,
   saveDir: null,
   parsed: null,
-  profile: { name: '', avatar: '' }
+  profile: { name: '', avatar: '' },
+  backend: { ok: false, version: '', ytdlp: '', ffmpeg: false, proxy: '' }
 };
 
 const $ = (id) => document.getElementById(id);
 const webview = $('webview');
+
+const escapeHtml = (s) => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// ---------- 后端调用 ----------
+async function api(path, body) {
+  const port = await window.mln.backendPort();
+  const token = await window.mln.apiToken();
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-MLN-Token': token },
+    body: JSON.stringify(body || {})
+  });
+  return res.json();
+}
 
 // ---------- 渲染左侧平台列表 ----------
 function renderPlatforms() {
@@ -38,7 +55,13 @@ function renderPlatforms() {
     const btn = document.createElement('button');
     btn.className = 'platform-item';
     btn.dataset.id = p.id;
-    btn.innerHTML = `<span class="platform-dot" style="background:${p.color}"></span><span>${p.name}</span>`;
+    const dot = document.createElement('span');
+    dot.className = 'platform-dot';
+    dot.style.background = p.color;
+    const label = document.createElement('span');
+    label.textContent = p.name;
+    btn.appendChild(dot);
+    btn.appendChild(label);
     btn.addEventListener('click', () => selectPlatform(p));
     list.appendChild(btn);
   });
@@ -49,6 +72,8 @@ function refreshAccountProfile() {
   if (!state.activePlatform) return;
   const sel = PROFILE_SELECTORS[state.activePlatform.id];
   if (!sel) return;
+  const nameSel = sel.name.replace(/'/g, "\\'");
+  const avatarSel = sel.avatar.replace(/'/g, "\\'");
 
   webview.executeJavaScript(`(() => {
     const pick = (sels) => {
@@ -62,13 +87,13 @@ function refreshAccountProfile() {
       return '';
     };
     const avatar = (() => {
-      for (const s of '${sel.avatar}'.split(',')) {
+      for (const s of '${avatarSel}'.split(',')) {
         const el = document.querySelector(s.trim());
         if (el) return el.src || el.getAttribute('src') || '';
       }
       return '';
     })();
-    return JSON.stringify({ name: pick('${sel.name}'), avatar });
+    return JSON.stringify({ name: pick('${nameSel}'), avatar });
   })();`).then((raw) => {
     let profile = { name: '', avatar: '' };
     try { profile = JSON.parse(raw); } catch (_) {}
@@ -87,7 +112,11 @@ function renderAccount() {
     nameEl.textContent = state.profile.name;
     subEl.textContent = p ? `${p.name} · 已登录` : '已登录';
     if (state.profile.avatar) {
-      avatarBox.innerHTML = `<img src="${state.profile.avatar}" alt="" />`;
+      avatarBox.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = state.profile.avatar;
+      img.alt = '';
+      avatarBox.appendChild(img);
     } else {
       avatarBox.textContent = state.profile.name.slice(0, 1).toUpperCase();
     }
@@ -114,10 +143,15 @@ function selectPlatform(p) {
 // ---------- 后端健康检查 ----------
 async function checkBackend() {
   try {
-    const port = window.mln.backendPort();
+    const port = await window.mln.backendPort();
     const res = await fetch(`http://127.0.0.1:${port}/health`);
     const data = await res.json();
-    $('backendStatus').textContent = `后端：在线（v${data.version}）`;
+    state.backend = data;
+    const bits = [`后端 v${data.version}`];
+    bits.push(data.ytdlpReady ? `yt-dlp ${data.ytdlp || '√'}` : 'yt-dlp 缺失');
+    bits.push(data.ffmpeg ? 'ffmpeg √' : 'ffmpeg 缺失');
+    bits.push(data.proxy ? '代理 √' : '直连');
+    $('backendStatus').textContent = bits.join(' · ');
   } catch (_) {
     $('backendStatus').textContent = '后端：未连接';
   }
@@ -138,7 +172,6 @@ function scrapePage() {
       return '';
     };
 
-    // JSON-LD 结构化数据（部分平台内嵌作者/标题/封面）
     let ld = {};
     document.querySelectorAll('script[type="application/ld+json"]').forEach((t) => {
       try { const j = JSON.parse(t.textContent); if (j && typeof j === 'object') ld = j; } catch (_) {}
@@ -148,7 +181,6 @@ function scrapePage() {
     const ogDesc = meta('og:description') || meta('description') || '';
     const ogImage = meta('og:image') || meta('twitter:image') || '';
 
-    // 作者：结构化数据 > 常见昵称节点
     let author = ld.author && (ld.author.name || ld.author) || '';
     if (!author) {
       author = text(['.up-name', '.username', '[class*="author-name"]', '[class*="up-name"]',
@@ -156,14 +188,12 @@ function scrapePage() {
         '.name-con', '#username']);
     }
 
-    // 视频地址：当前播放 <video> 的 src 或内部 <source>
     let video = '';
     const v = document.querySelector('video');
     if (v) {
       video = v.src || (v.querySelector('source') && v.querySelector('source').src) || '';
     }
 
-    // 封面：og:image > twitter:image > video poster > 页面缩略图
     let cover = ogImage || (v && v.poster) || '';
     if (!cover) {
       const img = document.querySelector('meta[itemprop="image"], .cover-img, img[class*="cover"]');
@@ -189,22 +219,26 @@ function scrapePage() {
 // ---------- 解析当前页面 ----------
 async function parseCurrentPage() {
   if (!state.activePlatform) { setStatus('请先选择平台'); return; }
-  setStatus('解析中…');
-  const port = window.mln.backendPort();
   const url = webview.getURL ? webview.getURL() : webview.src;
+  if (!url || url === 'about:blank') return;
 
+  setStatus('解析中…');
   try {
     const resources = await scrapePage();
-    const res = await fetch(`http://127.0.0.1:${port}/parse`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platform: state.activePlatform.id, url, resources })
+    const cookiesFile = await window.mln.exportCookies(state.activePlatform.id);
+    const data = await api('/parse', {
+      platform: state.activePlatform.id, url, resources, cookiesFile
     });
-    const data = await res.json();
     state.parsed = data;
     renderPreview(data);
-    const has = resources.title || resources.video || resources.cover;
-    setStatus(data.ok ? (has ? '解析完成' : '未识别到可下载资源') : '解析失败');
+    const r = (data.resources) || {};
+    if (r.error) {
+      setStatus(`未解析到视频：${r.error}`);
+    } else if (resources.title || r.video) {
+      setStatus('解析完成');
+    } else {
+      setStatus('未识别到可下载资源');
+    }
   } catch (err) {
     setStatus(`解析失败：${err.message}`);
   }
@@ -212,19 +246,23 @@ async function parseCurrentPage() {
 
 function renderPreview(data) {
   const body = $('previewBody');
-  if (!data.ok || !data.resources) {
+  if (!data || !data.ok || !data.resources) {
     body.innerHTML = '<p class="muted">当前页面未识别到可下载资源。</p>';
     return;
   }
   const r = data.resources;
-  body.innerHTML = `
-    <div class="preview-item"><div class="label">作者</div><div class="value">${r.author || '—'}</div></div>
-    <div class="preview-item"><div class="label">视频标题</div><div class="value">${r.title || '—'}</div></div>
-    <div class="preview-item"><div class="label">简介</div><div class="value">${r.description || '—'}</div></div>
-    <div class="preview-item"><div class="label">封面</div><div class="value">${r.cover || '—'}</div></div>
-    <div class="preview-item"><div class="label">视频文件</div><div class="value">${r.video || '—'}</div></div>
-    <div class="preview-item"><div class="label">分类</div><div class="value">${r.category || '—'}</div></div>
-  `;
+  const rows = [
+    ['作者', r.author],
+    ['视频标题', r.title],
+    ['简介', r.description],
+    ['封面', r.cover],
+    ['视频文件', r.video],
+    ['分类', r.category],
+    ['提示', r.error]
+  ];
+  body.innerHTML = rows.map(([label, value]) =>
+    `<div class="preview-item"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value || '—')}</div></div>`
+  ).join('');
 }
 
 // ---------- 下载 ----------
@@ -239,16 +277,25 @@ async function download() {
   }
 
   setStatus('下载中…');
-  const port = window.mln.backendPort();
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/download`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resources: state.parsed.resources, saveDir: state.saveDir })
+    const cookiesFile = state.activePlatform
+      ? await window.mln.exportCookies(state.activePlatform.id)
+      : '';
+    const data = await api('/download', {
+      resources: state.parsed.resources,
+      saveDir: state.saveDir,
+      cookiesFile
     });
-    const data = await res.json();
-    const note = data.message ? ` ${data.message}` : '';
-    setStatus(data.ok ? `下载完成：${(data.saved || []).join('；')}${note}` : `下载失败：${data.message || ''}`);
+    if (!data.ok) {
+      setStatus(`下载失败：${data.message || ''}`);
+      return;
+    }
+    const saved = (data.saved || []).join('；');
+    if (data.videoOk) {
+      setStatus(`下载完成：${saved}`);
+    } else {
+      setStatus(`已保存 ${saved || '（无文件）'}｜${data.message || '未生成 MP4'}`);
+    }
   } catch (err) {
     setStatus(`下载失败：${err.message}`);
   }
@@ -269,25 +316,26 @@ async function chooseSaveDir() {
 // ---------- 事件绑定 ----------
 $('btnSaveDir').addEventListener('click', chooseSaveDir);
 $('btnDownload').addEventListener('click', download);
-$('btnSettings').addEventListener('click', () => setStatus('设置：语言、后台运行、版本线（待实现）'));
-$('btnAbout').addEventListener('click', () => setStatus('MLN Downloader · 开源工具，仅下载有权保存的公开内容'));
+$('btnSettings').addEventListener('click', () => {
+  const b = state.backend;
+  setStatus(`环境：yt-dlp ${b.ytdlp || '缺失'}｜ffmpeg ${b.ffmpeg ? '√' : '缺失'}｜${b.proxy ? '代理 ' + b.proxy : '直连'}`);
+});
+$('btnAbout').addEventListener('click', () => {
+  window.mln.openLogDir();
+});
 
 webview.addEventListener('did-navigate', () => {
-  // 页面跳转后延迟解析（等动态节点渲染），并在 2.5s 后重试一次补全
   setTimeout(() => { refreshAccountProfile(); parseCurrentPage(); }, 1000);
   setTimeout(() => { refreshAccountProfile(); parseCurrentPage(); }, 3000);
 });
 
-// 兜底：链接尝试打开新窗口时，改在当前 webview 内加载，保证解析不丢
 webview.addEventListener('new-window', (e) => {
   e.preventDefault();
-  if (e.url && /^https?:/.test(e.url)) {
-    webview.src = e.url;
-  }
+  if (e.url && /^https?:/.test(e.url)) webview.src = e.url;
 });
 
 webview.addEventListener('dom-ready', () => {
-  // 解锁自动播放：尝试播放页面内所有音视频，并放行媒体权限
+  // 只解锁自动播放；不再申请摄像头/麦克风
   webview.executeJavaScript(`
     document.querySelectorAll('video, audio').forEach((m) => {
       m.autoplay = true;
@@ -295,9 +343,6 @@ webview.addEventListener('dom-ready', () => {
       const p = m.play && m.play();
       if (p && p.catch) p.catch(() => {});
     });
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices.getUserMedia({ audio: true, video: true }).catch(() => {});
-    }
   `).catch(() => {});
   setTimeout(refreshAccountProfile, 600);
 });
@@ -306,5 +351,5 @@ webview.addEventListener('dom-ready', () => {
 renderPlatforms();
 renderAccount();
 checkBackend();
-setInterval(checkBackend, 5000);
-setInterval(refreshAccountProfile, 10000);
+setInterval(checkBackend, 10000);
+setInterval(refreshAccountProfile, 15000);
