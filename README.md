@@ -27,6 +27,16 @@
 | TikTok / Twitch | 域名直连不通，**必须开系统代理** |
 | 抖音 | 抖音 web 端增加了请求签名（a_bogus），yt-dlp 目前拿不到 `aweme/detail`，即使带 Cookie 也会失败；后续需等待 yt-dlp 适配或改用其它方案 |
 
+## Win7 版（`win7/`）
+
+pywebview + Python 3.8 单文件版，供 Windows 7 / 8 或装不上新运行时的机器使用。
+
+- B 站走官方 API（扫码 / Cookie 登录）；其它平台走 yt-dlp（受 3.8 限制停在 2024.10.22）。
+- **平台 Cookie 导入**：登录弹窗的「平台 Cookie」页签可直接粘贴 B 站 / 抖音 / 快手 / 小红书 / TikTok / Twitch / Reddit / X / YouTube 的 Cookie，裸串（`k=v; k=v`）或 Netscape 文件内容都行；保存后按目标 URL 的域名自动匹配对应 Cookie 文件。
+  （旧版把 cookie 域硬编码成 `.bilibili.com`，导致除 B 站外所有平台的 Cookie 都不生效，已修复。）
+- yt-dlp 参数：30s socket 超时、extractor 重试、`avc1+m4a` 优先、`windowsfilenames` 保守命名。
+- 已知限制：yt-dlp 版本停在 2024.10.22（Python 3.8 上限），部分平台新接口可能解析失败；抖音同样受 a_bogus 限制。
+
 ## 目录结构
 
 ```
@@ -46,6 +56,15 @@ mln-downloader/
     ├── core/video_extractor.py  # yt-dlp 解析 + ffmpeg 合流 + Cookie/代理
     ├── bin/ffmpeg.exe       # 随包 ffmpeg
     └── venv313/             # 随包 Python 3.13 环境（含 yt-dlp）
+
+win7/                        # Windows 7 版（pywebview + Python 3.8）
+└── app/
+    ├── main.py              # 入口：pywebview 窗口 + 引擎自选
+    ├── api.py               # 暴露给前端的 API（解析 / 下载 / Cookie）
+    ├── ytdlp_helper.py     # 多平台解析下载 + 平台 Cookie 域名匹配
+    ├── bilibili_client.py  # B 站官方 API
+    ├── ui/                 # 内置界面
+    └── MLN-Win7.spec       # PyInstaller 打包配置
 ```
 
 ## 本地运行
