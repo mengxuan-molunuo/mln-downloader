@@ -98,10 +98,11 @@
       <div class="meta">
         <div>格式：<b>单文件绿色版（.exe）</b></div>
         <div>大小：<b>约 60 MB</b></div>
-        <div>环境：pywebview + Python 3.8，随包 ffmpeg</div>
+        <div>环境：pywebview + Python 3.8，随包 ffmpeg 与 yt-dlp</div>
         <div>适用：Windows 7 / 8 及无法安装新版运行时的机器</div>
+        <div>说明：<b>平台 Cookie 可手动导入</b>，登录态平台按域名自动匹配</div>
       </div>
-      <a class="btn ghost" href="https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.1.0/MLN-0.1.0-win7-x64.exe">下载 Win7 版</a>
+      <a class="btn ghost" href="https://github.com/mengxuan-molunuo/mln-downloader/releases/download/v0.2.0/MLN-0.2.0-win7-x64.exe">下载 Win7 版</a>
     </div>
   </div>
 
@@ -126,6 +127,7 @@
       · <b>B 站</b>：改为优先 H.264(avc1)+AAC，兼容更多播放器；元信息接口增加超时与重试，偶发超时自动重试不再直接报错。<br>
       · 错误提示中文化（需登录 / 需代理 / 会员专享 / 地区限制），不再抛英文堆栈。<br>
       · 安全加固：后端仅本机访问 + 随机 token 校验、CORS 白名单、下载路径规范化，防止任意文件写入。<br>
+      · <b>Win7 版同步升级</b>：修掉 Cookie 域被硬编码成 <code>.bilibili.com</code> 的 bug，新增「平台 Cookie」导入面板（抖音/快手/小红书/TikTok/Twitch/Reddit/X/YouTube），按目标域名自动匹配 Cookie；错误提示同步中文化。<br>
       · 抖音仍受 <b>a_bogus 签名风控</b> 限制（yt-dlp 官方 extractor 目前取不到详情接口），需等待上游修复。
     </p>
   </div>

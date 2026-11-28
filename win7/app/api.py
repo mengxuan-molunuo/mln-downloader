@@ -88,7 +88,9 @@ class Api:
     def __init__(self):
         self._proxies = appdiag.read_system_proxy()
         self._bili = BilibiliClient(proxies=self._proxies)
-        self._ytdlp = YtDlpHelper(proxies=self._proxies)
+        cookie_dir = os.path.join(appdiag.app_data_dir(), "cookies")
+        self._ytdlp = YtDlpHelper(proxies=self._proxies, cookie_dir=cookie_dir)
+        self._cookie_dir = cookie_dir
         self._window = None
         self._cancel_flag = False
         self._items = []
@@ -121,6 +123,9 @@ class Api:
             "ok": True,
             "ffmpeg": bool(FFMPEG),
             "ytdlp": self._ytdlp.available(),
+            "ytdlp_version": self._ytdlp.version(),
+            "cookies": self._ytdlp.platform_cookie_status(),
+            "cookie_dir": self._cookie_dir,
             "qrcode": HAS_QR,
             "webview2": wv_ok,
             "webview2_desc": wv_desc,
@@ -431,11 +436,29 @@ class Api:
         try:
             uname = self._bili.login_by_cookies(cookie_str)
             self._bili.save_cookies()
+            # 同一串 B 站 Cookie 也交给 yt-dlp，保证 B 站链接走 yt-dlp 时带登录态
+            self._ytdlp.save_platform_cookies("bilibili", cookie_str)
             appdiag.log("INFO", "Cookie 登录成功：%s" % uname)
             return {"ok": True, "uname": uname}
         except Exception as e:
             appdiag.log("ERROR", "Cookie 登录失败：%s" % e)
             return {"ok": False, "err": describe_request_error(e)}
+
+    # ---------- 其它平台 Cookie 导入 ----------
+    def platform_cookie_status(self):
+        return {"ok": True, "status": self._ytdlp.platform_cookie_status(),
+                "dir": self._cookie_dir}
+
+    def save_platform_cookies(self, platform, cookie_str):
+        """为指定平台保存 Cookie（裸串或 Netscape 文本均可）。"""
+        ok, msg = self._ytdlp.save_platform_cookies(platform, cookie_str)
+        appdiag.log("INFO" if ok else "ERROR", "保存 %s Cookie：%s" % (platform, msg))
+        return {"ok": ok, "msg": msg, "status": self._ytdlp.platform_cookie_status()}
+
+    def clear_platform_cookies(self, platform):
+        ok = self._ytdlp.clear_platform_cookies(platform)
+        appdiag.log("INFO", "清除 %s Cookie：%s" % (platform, "成功" if ok else "无文件"))
+        return {"ok": True, "status": self._ytdlp.platform_cookie_status()}
 
     def logout(self):
         self._bili.logout()

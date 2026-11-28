@@ -83,6 +83,7 @@
       <div class="modal-tabs">
         <button class="mtab active" data-mode="scan">扫码登录</button>
         <button class="mtab" data-mode="cookie">Cookie 登录</button>
+        <button class="mtab" data-mode="platform">平台 Cookie</button>
       </div>
 
       <div class="m-pane" id="scanPane">
@@ -97,6 +98,17 @@
         <p class="hint">浏览器 F12 → Application → Cookies，复制整串 Cookie，至少含 SESSDATA / bili_jct / DedeUserID。</p>
         <textarea id="cookieText" rows="5" placeholder="粘贴 Cookie…"></textarea>
         <button class="primary" id="btnCookieLogin">登录</button>
+      </div>
+
+      <div class="m-pane" id="platformPane" style="display:none">
+        <p class="hint">抖音 / 快手 / 小红书等平台没有内嵌网页登录，可在浏览器登录后从 F12 → Application → Cookies 复制该平台 Cookie，粘贴到这里，解析与下载时会自动带上。</p>
+        <select id="cookiePlatform" style="width:100%;margin-bottom:10px"></select>
+        <textarea id="platformCookieText" rows="5" placeholder="粘贴该平台 Cookie（k=v; k=v 形式，或直接粘贴 Netscape cookie 文件内容）…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="primary" id="btnSavePlatformCookie">保存</button>
+          <button class="ghost-btn" id="btnClearPlatformCookie">清除该平台</button>
+        </div>
+        <div class="qr-status" id="platformCookieStatus">—</div>
       </div>
 
       <div class="modal-footer">

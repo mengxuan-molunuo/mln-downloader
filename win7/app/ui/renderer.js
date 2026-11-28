@@ -32,6 +32,8 @@ function selectPlatform(p) {
   document.querySelectorAll('.platform-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.id === p.id);
   });
+  const sel = $('cookiePlatform');
+  if (sel) { delete sel.dataset.touched; sel.value = p.id; }
   renderAccount();
   refreshLogin();
 }
@@ -63,11 +65,11 @@ function renderAccount() {
 }
 
 // ---------- 后端 API 封装 ----------
-async function api(name, payload) {
+async function api(name, ...args) {
   if (!window.pywebview || !window.pywebview.api) return null;
   try {
     const fn = window.pywebview.api[name];
-    return payload === undefined ? await fn() : await fn(payload);
+    return await fn(...args);
   } catch (e) { setStatus(`调用失败：${e.message}`); return null; }
 }
 
@@ -97,7 +99,8 @@ function showDiagnostics() {
   const rows = [
     ['程序', 'MLN Downloader · Win7 版'],
     ['ffmpeg', d.ffmpeg ? '可用' : '未检测到（将保存无音轨流）'],
-    ['yt-dlp', d.ytdlp ? '可用' : '未安装（仅支持 B 站官方接口）'],
+    ['yt-dlp', (d.ytdlp ? '可用' : '未安装（仅支持 B 站官方接口）') + (d.ytdlp_version ? ` · ${d.ytdlp_version}` : '')],
+    ['平台 Cookie', Object.keys(d.cookies || {}).filter(k => d.cookies[k]).join('、') || '未配置（需登录的平台可能解析失败）'],
     ['二维码库', d.qrcode ? '可用' : '缺失'],
     ['WebView2 运行时', `${d.webview2 ? '可用' : '缺失'}（${d.webview2_desc}）`],
     ['.NET Framework', d.dotnet ? '满足' : '过低'] + (d.dotnet_rel ? `（Release ${d.dotnet_rel}）` : ''),
@@ -119,7 +122,15 @@ let qrKey = null, qrPoll = null;
 
 function openLogin() {
   $('loginModal').classList.add('show');
-  switchTab('scan');
+  const p = state.activePlatform;
+  if (p && p.id !== 'bilibili') {
+    // 非 B 站平台直接进「平台 Cookie」面板，避免只给 B 站扫码入口
+    initCookiePlatformSelect();
+    $('cookiePlatform').value = p.id;
+    switchTab('platform');
+  } else {
+    switchTab('scan');
+  }
 }
 
 function closeLogin() {
@@ -131,7 +142,74 @@ function switchTab(mode) {
   document.querySelectorAll('.mtab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
   $('scanPane').style.display = mode === 'scan' ? '' : 'none';
   $('cookiePane').style.display = mode === 'cookie' ? '' : 'none';
+  $('platformPane').style.display = mode === 'platform' ? '' : 'none';
   if (mode === 'scan') refreshQr();
+  if (mode === 'platform') refreshPlatformCookies();
+}
+
+// ---------- 平台 Cookie ----------
+const COOKIE_PLATFORMS = [
+  { id: 'douyin', name: '抖音' },
+  { id: 'kuaishou', name: '快手' },
+  { id: 'xiaohongshu', name: '小红书' },
+  { id: 'tiktok', name: 'TikTok' },
+  { id: 'twitch', name: 'Twitch' },
+  { id: 'reddit', name: 'Reddit' },
+  { id: 'twitter', name: 'Twitter / X' },
+  { id: 'youtube', name: 'YouTube' },
+  { id: 'bilibili', name: 'B 站（可代替扫码）' }
+];
+
+function initCookiePlatformSelect() {
+  const sel = $('cookiePlatform');
+  if (!sel || sel.dataset.init) return;
+  sel.innerHTML = COOKIE_PLATFORMS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  sel.dataset.init = '1';
+  sel.addEventListener('change', refreshPlatformCookies);
+}
+
+async function refreshPlatformCookies() {
+  initCookiePlatformSelect();
+  const sel = $('cookiePlatform');
+  if (!sel) return;
+  // 若当前侧栏选中的是具体平台，默认定位到它
+  if (state.activePlatform && !sel.dataset.touched) {
+    const hit = COOKIE_PLATFORMS.find(p => p.id === state.activePlatform.id);
+    if (hit) sel.value = hit.id;
+  }
+  const r = await api('platform_cookie_status');
+  const box = $('platformCookieStatus');
+  if (!r || !r.ok) { if (box) box.textContent = '状态读取失败'; return; }
+  const current = sel.value;
+  const has = r.status && r.status[current];
+  const configured = Object.keys(r.status || {}).filter(k => r.status[k]);
+  if (box) {
+    box.textContent = (has ? `✓ ${current} 已保存 Cookie` : `✗ ${current} 尚未保存 Cookie`) +
+      (configured.length ? `｜已配置：${configured.join('、')}` : '');
+  }
+}
+
+async function savePlatformCookie() {
+  initCookiePlatformSelect();
+  const platform = $('cookiePlatform').value;
+  const text = $('platformCookieText').value.trim();
+  if (!text) { setStatus('请先粘贴 Cookie'); return; }
+  const r = await api('save_platform_cookies', platform, text);
+  if (r && r.ok) {
+    setStatus(`已保存 ${platform} Cookie：${r.msg}`);
+    $('platformCookieText').value = '';
+  } else {
+    setStatus(`保存失败：${(r && r.msg) || '未知错误'}`);
+  }
+  await refreshPlatformCookies();
+}
+
+async function clearPlatformCookie() {
+  initCookiePlatformSelect();
+  const platform = $('cookiePlatform').value;
+  await api('clear_platform_cookies', platform);
+  setStatus(`已清除 ${platform} Cookie`);
+  await refreshPlatformCookies();
 }
 
 async function refreshQr() {
@@ -274,7 +352,8 @@ function renderPreview(it) {
     <div class="preview-item"><div class="label">视频标题</div><div class="value">${m.title || '—'}</div></div>
     <div class="preview-item"><div class="label">简介</div><div class="value">${m.desc || '—'}</div></div>
     <div class="preview-item"><div class="label">封面</div><div class="value">${m.pic || m.thumbnail || '—'}</div></div>
-    <div class="preview-item"><div class="label">链接</div><div class="value">${m.raw_url || '—'}</div></div>`;
+    <div class="preview-item"><div class="label">链接</div><div class="value">${m.raw_url || '—'}</div></div>
+    <div class="preview-item"><div class="label">Cookie</div><div class="value">${m.cookie_used ? '已自动带上该平台 Cookie' : '未使用 Cookie（需登录的平台可能失败）'}</div></div>`;
 }
 
 function setStatus(text) { $('statusText').textContent = text; }
@@ -296,12 +375,18 @@ $('btnCloseLogin').addEventListener('click', closeLogin);
 $('btnRefreshQr').addEventListener('click', refreshQr);
 $('btnCookieLogin').addEventListener('click', cookieLogin);
 $('btnLogout').addEventListener('click', doLogout);
+$('btnSavePlatformCookie').addEventListener('click', savePlatformCookie);
+$('btnClearPlatformCookie').addEventListener('click', clearPlatformCookie);
 document.querySelectorAll('.mtab').forEach(t =>
   t.addEventListener('click', () => switchTab(t.dataset.mode))
 );
+if ($('cookiePlatform')) {
+  $('cookiePlatform').addEventListener('change', () => { $('cookiePlatform').dataset.touched = '1'; });
+}
 
 // ---------- 初始化 ----------
 renderPlatforms();
 renderAccount();
+initCookiePlatformSelect();
 refreshLogin();
 setInterval(refreshLogin, 10000);
