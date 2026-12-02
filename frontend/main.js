@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, session } = requ
 const path = require('path');
 const net = require('net');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 
 // ---------------------------------------------------------------------------
@@ -35,18 +35,75 @@ function backendDir() {
   return path.join(process.resourcesPath, 'backend');
 }
 
-function resolvePythonCommand(backendRoot) {
-  // 优先随包的 3.13 环境（yt-dlp 只有新版才能解析抖音/小红书等），
-  // 其次旧 3.8 环境，最后退回系统 Python。
-  const candidates = process.platform === 'win32'
-    ? [path.join(backendRoot, 'venv313', 'Scripts', 'python.exe'),
-       path.join(backendRoot, 'venv', 'Scripts', 'python.exe')]
-    : [path.join(backendRoot, 'venv313', 'bin', 'python'),
-       path.join(backendRoot, 'venv', 'bin', 'python')];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return { cmd: p, args: [] };
+// 按优先级列出所有可能的 Python 运行时。
+// 关键原则：只用相对 backendRoot 的路径或系统命令，绝不写死任何绝对路径；
+// 随包的便携运行时（runtime/）排在最前，它自带依赖，拷到任何机器都能跑。
+function pythonCandidates(backendRoot) {
+  const win = process.platform === 'win32';
+  const list = [];
+
+  // 1. 用户可强制指定
+  if (process.env.MLN_PYTHON) {
+    list.push({ cmd: process.env.MLN_PYTHON, args: [] });
   }
-  return process.platform === 'win32' ? { cmd: 'py', args: ['-3.8'] } : { cmd: 'python3', args: [] };
+
+  if (win) {
+    // 2. 随包便携运行时（构建脚本生成，自包含，无 pyvenv.cfg 依赖）
+    list.push({ cmd: path.join(backendRoot, 'runtime', 'python.exe'), args: [] });
+    // 3. 历史 venv（若存在且真的能跑才会被选中）
+    list.push({ cmd: path.join(backendRoot, 'venv313', 'Scripts', 'python.exe'), args: [] });
+    list.push({ cmd: path.join(backendRoot, 'venv', 'Scripts', 'python.exe'), args: [] });
+    // 4. 系统安装（py 启动器 / PATH）
+    for (const v of ['-3.13', '-3.12', '-3.11', '-3.10', '-3.9', '-3.8']) {
+      list.push({ cmd: 'py', args: [v] });
+    }
+    list.push({ cmd: 'python', args: [] });
+  } else {
+    list.push({ cmd: path.join(backendRoot, 'runtime', 'bin', 'python3'), args: [] });
+    list.push({ cmd: path.join(backendRoot, 'venv313', 'bin', 'python'), args: [] });
+    list.push({ cmd: path.join(backendRoot, 'venv', 'bin', 'python'), args: [] });
+    list.push({ cmd: 'python3', args: [] });
+    list.push({ cmd: 'python', args: [] });
+  }
+
+  return list;
+}
+
+// 真正启动一次解释器来确认「可用」，这样坏掉的 venv（例如 pyvenv.cfg 指向
+// 已不存在的 D:\PY）会被自动跳过，而不是被当成可用后静默退出。
+function probePython(cmd, args) {
+  try {
+    const res = spawnSync(cmd, [...args, '-c', 'import sys;print(sys.version_info[0], sys.executable)'], {
+      timeout: 8000,
+      windowsHide: true,
+      encoding: 'utf8'
+    });
+    if (res.error || res.status !== 0) return null;
+    const out = String(res.stdout || '').trim();
+    const m = out.match(/(\d+)\s+([^\r\n]+)/);
+    if (!m) return null;
+    return { major: Number(m[1]), exe: String(m[2]).trim() };
+  } catch (_) {
+    return null;
+  }
+}
+
+function resolvePython(backendRoot) {
+  const tried = [];
+  for (const c of pythonCandidates(backendRoot)) {
+    if (path.isAbsolute(c.cmd) && !fs.existsSync(c.cmd)) {
+      tried.push(`${c.cmd}（文件不存在）`);
+      continue;
+    }
+    const info = probePython(c.cmd, c.args);
+    if (info && info.major >= 3) {
+      log(`python selected: ${c.cmd} ${c.args.join(' ')} -> ${info.exe}`);
+      return { cmd: c.cmd, args: c.args, exe: info.exe };
+    }
+    tried.push(`${c.cmd} ${c.args.join(' ')}（无法运行）`);
+  }
+  log('python resolve failed, tried:\n  ' + tried.join('\n  '));
+  return null;
 }
 
 function findFreePort(start = 8765, tries = 20) {
@@ -67,12 +124,29 @@ function findFreePort(start = 8765, tries = 20) {
 async function startBackend() {
   const root = backendDir();
   const backendEntry = path.join(root, 'server.py');
-  const { cmd, args: baseArgs } = resolvePythonCommand(root);
+
+  const py = resolvePython(root);
+  if (!py) {
+    dialog.showErrorBox(
+      'MLN Downloader · 运行环境缺失',
+      '没有找到可用的 Python 运行时，解析与下载无法启动。\n\n' +
+      '程序已依次尝试：\n' +
+      '1) 随包运行时 backend\\runtime\n' +
+      '2) backend\\venv313 / venv\n' +
+      '3) 系统 Python（py / python）\n\n' +
+      '解决办法：\n' +
+      '· 安装版请重新安装，或使用官方「运行时修复包」；\n' +
+      '· 也可以设置环境变量 MLN_PYTHON 指向本机 python.exe。\n\n' +
+      `日志：${BACKEND_LOG}`
+    );
+    return;
+  }
+
   backendPort = await findFreePort();
 
   try {
     const fd = fs.openSync(BACKEND_LOG, 'a');
-    pythonProc = spawn(cmd, [...baseArgs, backendEntry, '--port', String(backendPort)], {
+    pythonProc = spawn(py.cmd, [...py.args, backendEntry, '--port', String(backendPort)], {
       cwd: root,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
@@ -88,7 +162,7 @@ async function startBackend() {
     pythonProc.stderr.on('data', (d) => { try { fs.writeSync(fd, d.toString()); } catch (_) {} });
     pythonProc.on('exit', (code) => log(`backend exited: ${code}`));
     pythonProc.on('error', (err) => log(`backend spawn error: ${err.message}`));
-    log(`backend started: ${cmd} port=${backendPort}`);
+    log(`backend started: ${py.cmd} port=${backendPort}`);
   } catch (err) {
     log(`backend start failed: ${err.message}`);
   }
