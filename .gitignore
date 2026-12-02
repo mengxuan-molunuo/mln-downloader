@@ -12,8 +12,11 @@ test-output/
 *.log
 app-screenshot*.png
 
-# 随包后端虚拟环境（打包时携带，不进 Git）
+# 随包后端运行时（打包时携带，不进 Git）
+# runtime/ 由 tools/make_portable_runtime.py 生成；venv313 为历史遗留，勿提交
+backend/runtime/
 backend/venv/
+backend/venv313/
 backend/bin/
 
 # Win7 版打包产物与截图

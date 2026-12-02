@@ -1,11 +1,12 @@
 {
   "name": "mln-downloader",
-  "version": "0.2.0",
-  "description": "MLN 多平台视频下载工具（Electron 前端 + Python 3.8 后端）",
+  "version": "0.2.1",
+  "description": "MLN 多平台视频下载工具（Electron 前端 + Python 3.13 便携后端）",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
+    "runtime": "python ../tools/make_portable_runtime.py",
     "dist": "electron-builder"
   },
   "author": "MLN",
@@ -38,6 +39,10 @@
           "**/*",
           "!**/__pycache__/**",
           "!**/*.pyc",
+          "!**/runtime/**/Lib/site-packages/**/__pycache__/**",
+          "!**/runtime/**/Lib/site-packages/pip/**",
+          "!**/runtime/**/Lib/site-packages/setuptools/**",
+          "!**/runtime/**/Lib/site-packages/tests/**",
           "!**/venv313/**/Lib/site-packages/**/__pycache__/**",
           "!**/venv313/**/Lib/site-packages/pip/**",
           "!**/venv/**",
